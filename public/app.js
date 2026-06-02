@@ -1043,15 +1043,16 @@ if (document.readyState === 'loading') {
   async function loadPlatformDbForm() {
     try {
       const { data } = await srcApi('/api/sources/platform');
-      const mode = data.connectionMode || 'fields';
-      document.getElementById('pf-mode').value = mode;
-      document.getElementById('pf-host').value = data.host || '';
-      document.getElementById('pf-port').value = data.port || '';
-      document.getElementById('pf-database').value = data.database || '';
-      document.getElementById('pf-username').value = data.username || '';
+      document.getElementById('pf-mode').value = 'fields';
+      document.getElementById('pf-host').value = data.dialect === 'sqlite' ? 'local' : (data.host || '');
+      document.getElementById('pf-port').value = data.dialect === 'sqlite' ? '' : (data.port || '');
+      document.getElementById('pf-database').value = data.storage || data.database || '';
+      document.getElementById('pf-username').value = data.username || 'ghosttrace';
       togglePlatformFormMode();
       const st = document.getElementById('platformDbStatus');
-      if (st) st.textContent = data.connected ? '● Connected' : '○ Not connected — check settings';
+      if (st) st.textContent = data.connected
+        ? '● Connected (managed by GhostTrace)'
+        : '○ Not connected — GhostTrace will initialize the embedded SQLite database';
     } catch (_) {}
   }
 
@@ -1066,27 +1067,7 @@ if (document.readyState === 'loading') {
   function initPlatformDbUi() {
     if (_platformUiReady) { loadPlatformDbForm(); return; }
     _platformUiReady = true;
-    document.getElementById('pf-mode')?.addEventListener('change', togglePlatformFormMode);
-    document.getElementById('pf-testBtn')?.addEventListener('click', async () => {
-      const st = document.getElementById('platformDbStatus');
-      try {
-        const body = getPlatformPayload();
-        await srcApi('/api/sources/platform/test', { method: 'POST', body: JSON.stringify(body) });
-        if (st) st.textContent = '✓ Connection test passed';
-      } catch (e) {
-        if (st) st.textContent = '✗ ' + e.message;
-      }
-    });
-    document.getElementById('platformDbForm')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const st = document.getElementById('platformDbStatus');
-      try {
-        const d = await srcApi('/api/sources/platform', { method: 'PUT', body: JSON.stringify(getPlatformPayload()) });
-        if (st) st.textContent = d.message || 'Saved';
-      } catch (err) {
-        if (st) st.textContent = err.message;
-      }
-    });
+    togglePlatformFormMode();
     loadPlatformDbForm();
   }
 

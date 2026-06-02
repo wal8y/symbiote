@@ -7,14 +7,22 @@ const { wrapRouter } = require('../utils/wrapRouter');
 
 const router = express.Router();
 
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: parseInt(process.env.AUTH_RATE_LIMIT_MAX || '30', 10),
-  standardHeaders: true,
-  legacyHeaders: false,
-  skipSuccessfulRequests: true,
-  message: { success: false, error: 'Too many authentication attempts. Try again later.' },
-});
+function createAuthLimiter() {
+  const max = parseInt(process.env.AUTH_RATE_LIMIT_MAX || '30', 10);
+  if (max <= 0) {
+    return (_req, _res, next) => next();
+  }
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    message: { success: false, error: 'Too many authentication attempts. Try again later.' },
+  });
+}
+
+const authLimiter = createAuthLimiter();
 
 router.get('/setup-status', async (req, res) => {
   if (!isDbReady()) {

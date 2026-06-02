@@ -8,60 +8,51 @@
  *   - Signature-based detection (SQL injection, XSS, path traversal)
  *   - Velocity checks (burst detection)
  *   - Configurable plugin hooks
- *
- * Each detector returns an array of AnomalySignal objects.
  */
 
-const SIGMA_THRESHOLD = parseFloat(process.env.SIGMA_THRESHOLD || '2.5');
-const RISK_DECAY_FACTOR = parseFloat(process.env.RISK_DECAY || '0.98'); // per-request decay
+const SIGMA_THRESHOLD = parseFloat(process.env.SIGMA_THRESHOLD);
+const RISK_DECAY_FACTOR = parseFloat(process.env.RISK_DECAY);
 
-// Severity → risk contribution
 const SEVERITY_WEIGHTS = {
-  info:     2,
-  low:      8,
-  medium:   18,
-  high:     30,
+  info: 2,
+  low: 8,
+  medium: 18,
+  high: 30,
   critical: 50,
 };
-
-// Known-bad patterns
 const MALICIOUS_PATTERNS = [
-  { re: /(\.\.\/)|(\.\.\\)/,          label: 'path_traversal',   severity: 'high'     },
-  { re: /<script[\s>]/i,              label: 'xss_attempt',      severity: 'high'     },
-  { re: /union\s+(all\s+)?select/i,   label: 'sql_injection',    severity: 'critical' },
-  { re: /sleep\s*\(\s*\d+/i,          label: 'sql_timebased',    severity: 'critical' },
+  { re: /(\.\.\/)|(\.\.\\)/, label: 'path_traversal', severity: 'high' },
+  { re: /<script[\s>]/i, label: 'xss_attempt', severity: 'high' },
+  { re: /union\s+(all\s+)?select/i, label: 'sql_injection', severity: 'critical' },
+  { re: /sleep\s*\(\s*\d+/i, label: 'sql_timebased', severity: 'critical' },
   { re: /\bor\b\s+['"]?\d+['"]?\s*=\s*['"]?\d/i, label: 'sql_injection', severity: 'critical' },
-  { re: /drop\s+table/i,              label: 'sql_ddl',          severity: 'critical' },
-  { re: /;--\s*$/,                    label: 'sql_comment',      severity: 'high'     },
-  { re: /\bexec\s*\(/i,               label: 'code_exec',        severity: 'critical' },
-  { re: /\/etc\/passwd/i,             label: 'lfi_attempt',      severity: 'critical' },
-  { re: /(\bcurl\b|\bwget\b)/i,       label: 'ssrf_hint',        severity: 'medium'   },
-  { re: /\$\{.*\}/,                   label: 'template_injection',severity: 'high'    },
-  { re: /\{\{.*\}\}/,                 label: 'template_injection',severity: 'high'    },
+  { re: /drop\s+table/i, label: 'sql_ddl', severity: 'critical' },
+  { re: /;--\s*$/, label: 'sql_comment', severity: 'high' },
+  { re: /\bexec\s*\(/i, label: 'code_exec', severity: 'critical' },
+  { re: /\/etc\/passwd/i, label: 'lfi_attempt', severity: 'critical' },
+  { re: /(\bcurl\b|\bwget\b)/i, label: 'ssrf_hint', severity: 'medium' },
+  { re: /\$\{.*\}/, label: 'template_injection', severity: 'high' },
+  { re: /\{\{.*\}\}/, label: 'template_injection', severity: 'high' },
 ];
 
 class AnomalyEngine {
   constructor(plugins = []) {
-    this._plugins = plugins; // external detector plugins
+    this._plugins = plugins;
   }
 
-  /**
-   * Analyze a single activity against a behavioral profile.
-   * Returns { anomalies: AnomalySignal[], riskDelta: number }
-   */
   analyze(activity, profile) {
     const anomalies = [];
 
-    // 1. Signature-based detection (zero-day patterns)
+    // 1. Signature-based detection (zero-day patterns and stuff)
     anomalies.push(...this._signatureCheck(activity));
 
     // 2. Statistical anomaly detection
     anomalies.push(...this._statisticalCheck(activity, profile));
 
-    // 3. Novelty detection (new IP / location / device / endpoint)
+    // 3. Novelty detection (new IP / location / device / endpoint etc.)
     anomalies.push(...this._noveltyCheck(activity, profile));
 
-    // 4. Temporal analysis
+    // 4. Temporal analysis 
     anomalies.push(...this._temporalCheck(activity, profile));
 
     // 5. Velocity / burst detection
@@ -75,10 +66,15 @@ class AnomalyEngine {
       try {
         const signals = plugin.detect(activity, profile);
         if (Array.isArray(signals)) anomalies.push(...signals);
-      } catch (_) { /* never crash on plugin failure */ }
+      } catch (err) {
+        // i still don't know what to do if the plugin fails so i'll just ignore it for now.
+        // if you have ideas just file a pull request please.
+        // for now lets toast the error on dashboard
+        signals.push(this._signal('plugin_error', 'medium',
+          `Plugin failed to detect anomalies: ${err.message}`, { error: err.message }, 0.9));
+      }
     }
 
-    // Deduplicate by label
     const seen = new Set();
     const unique = anomalies.filter(a => {
       if (seen.has(a.type)) return false;
@@ -86,7 +82,6 @@ class AnomalyEngine {
       return true;
     });
 
-    // Compound: multiple anomalies increase severity
     if (unique.length >= 3) {
       unique.push(this._signal('compound_anomaly', 'critical',
         `${unique.length} simultaneous anomaly signals detected`, { count: unique.length }, 1.0));
@@ -103,10 +98,10 @@ class AnomalyEngine {
   _signatureCheck(activity) {
     const signals = [];
     const targets = [
-      activity.endpoint || '',
-      activity.rawUrl || '',
-      JSON.stringify(activity.query || {}),
-      typeof activity.body === 'string' ? activity.body : JSON.stringify(activity.body || {}),
+      activity.endpoint,
+      activity.rawUrl,
+      JSON.stringify(activity.query),
+      typeof activity.body === 'string' ? activity.body : JSON.stringify(activity.body),
     ].join(' ').toLowerCase();
 
     for (const { re, label, severity } of MALICIOUS_PATTERNS) {

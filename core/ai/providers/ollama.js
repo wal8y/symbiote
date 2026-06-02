@@ -2,41 +2,51 @@ const fetch = globalThis.fetch || require('node-fetch');
 
 async function complete({ baseUrl, model, system, user, maxTokens, temperature }) {
   const url = `${(baseUrl || 'http://localhost:11434').replace(/\/$/, '')}/api/chat`;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      stream: false,
-      options: { temperature, num_predict: maxTokens },
-      messages: [
-        ...(system ? [{ role: 'system', content: system }] : []),
-        { role: 'user', content: user },
-      ],
-    }),
-    signal: AbortSignal.timeout(parseInt(process.env.AI_TIMEOUT_MS || '120000', 10)),
-  });
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        options: { temperature, num_predict: maxTokens },
+        messages: [
+          ...(system ? [{ role: 'system', content: system }] : []),
+          { role: 'user', content: user },
+        ],
+      }),
+      signal: AbortSignal.timeout(parseInt(process.env.AI_TIMEOUT_MS || '120000', 10)),
+    });
+  } catch (err) {
+    throw buildFetchError('Ollama', url, err);
+  }
 
-  const data = await resp.json();
+  const data = await safeJson(resp);
   if (!resp.ok) throw new Error(data?.error || `Ollama HTTP ${resp.status}`);
   return data.message?.content || data.response || '';
 }
 
 async function* stream({ baseUrl, model, system, user, temperature }) {
   const url = `${(baseUrl || 'http://localhost:11434').replace(/\/$/, '')}/api/chat`;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      stream: true,
-      options: { temperature },
-      messages: [
-        ...(system ? [{ role: 'system', content: system }] : []),
-        { role: 'user', content: user },
-      ],
-    }),
-  });
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        stream: true,
+        options: { temperature },
+        messages: [
+          ...(system ? [{ role: 'system', content: system }] : []),
+          { role: 'user', content: user },
+        ],
+      }),
+    });
+  } catch (err) {
+    throw buildFetchError('Ollama stream', url, err);
+  }
 
   if (!resp.ok) throw new Error(`Ollama stream HTTP ${resp.status}`);
 
@@ -61,6 +71,22 @@ async function* stream({ baseUrl, model, system, user, temperature }) {
       } catch (_) { buffer += line; }
     }
   }
+}
+
+async function safeJson(resp) {
+  const text = await resp.text();
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    return { message: text };
+  }
+}
+
+function buildFetchError(label, url, err) {
+  const detail = err?.cause?.code || err?.cause?.errno || err?.cause?.message;
+  const base = err?.message || 'Fetch failed';
+  const extra = detail ? ` (${detail})` : '';
+  return new Error(`${label} request failed for ${url}. ${base}${extra}`);
 }
 
 module.exports = { complete, stream };

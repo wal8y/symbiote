@@ -21,7 +21,8 @@ class GeoService extends EventEmitter {
       lon: parseFloat(process.env.GEO_SERVER_LON || '-0.1278', 10),
       label: process.env.GEO_SERVER_LABEL || 'Protected App',
     };
-    setInterval(() => geoGlobe.prune(), 30000);
+    const pruneInterval = setInterval(() => geoGlobe.prune(), 30000);
+    if (pruneInterval.unref) pruneInterval.unref();
   }
 
   getServerGeo() {

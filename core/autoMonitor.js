@@ -59,17 +59,17 @@ class AutoMonitor extends EventEmitter {
     const job = {
       jobId,
       sourceId,
-      table:   monitorConfig.table,
+      table: monitorConfig.table,
       mapping: monitorConfig.mapping || {},
-      type:    source.type,
+      type: source.type,
       pollMs,
       batchSize,
       // State
-      lastId:  options.startFromId  || null,
-      lastTs:  options.startFromTs  || new Date(Date.now() - 5 * 60 * 1000).toISOString(), // last 5min on start
-      timer:   null,
+      lastId: options.startFromId || null,
+      lastTs: options.startFromTs || new Date(Date.now() - 5 * 60 * 1000).toISOString(), // last 5min on start
+      timer: null,
       running: false,
-      paused:  false,
+      paused: false,
     };
 
     this._stats.set(jobId, { processed: 0, threats: 0, lastPoll: null, errors: 0 });
@@ -129,10 +129,12 @@ class AutoMonitor extends EventEmitter {
     try {
       let rows = [];
       switch (job.type) {
-        case 'postgres': rows = await this._pollPg(job);    break;
-        case 'mysql':    rows = await this._pollMysql(job);  break;
-        case 'mongodb':  rows = await this._pollMongo(job);  break;
-        case 'redis':    rows = await this._pollRedis(job);  break;
+        case 'postgres': rows = await this._pollPg(job); break;
+        case 'mysql': rows = await this._pollMysql(job); break;
+        case 'mongodb': rows = await this._pollMongo(job); break;
+        case 'redis': rows = await this._pollRedis(job); break;
+        case 'firebase': rows = await this._pollFirebase(job); break;
+        default: rows = await this._pollPg(job); break;
       }
 
       if (stats) { stats.lastPoll = new Date().toISOString(); }
@@ -199,6 +201,64 @@ class AutoMonitor extends EventEmitter {
     return docs;
   }
 
+
+  async _pollFirebase(job) {
+    const conn = dbConnector.getRawConn(job.sourceId);
+    const tsCol = job.mapping.timestamp;
+
+    // Build filter: ts_received > lastTs OR exists _seen (new users)
+    const filter = {};
+    if (tsCol) {
+      filter.$or = [
+        { [tsCol]: { $gt: new Date(job.lastTs) } },
+        { _seen: { $exists: false } }, // New users
+      ];
+    }
+
+    const docs = await conn.collection(job.table)
+      .find(filter)
+      .sort({ [tsCol]: 1 })
+      .limit(job.batchSize)
+      .toArray();
+
+    // Mark seen (prevent duplicates on next poll)
+    if (docs.length && tsCol) {
+      const ids = docs.map(d => d._id);
+      await conn.collection(job.table).updateMany(
+        { _id: { $in: ids } },
+        { $set: { _seen: true } }
+      );
+
+      job.lastTs = docs[docs.length - 1][tsCol];
+    }
+
+    return docs;
+  }
+
+  async _pollCustom(job) {
+    const client = dbConnector.getRawConn(job.sourceId);
+    const sql = job.mapping.query || job.mapping.sql;
+    if (!sql) return [];
+
+    // Dynamic SQL: fill placeholder from lastTs
+    const q = sql
+      .replace(/:lastTs/g, `'${job.lastTs}'`)
+      .replace(/:batchSize/g, job.batchSize)
+      .replace(/:table/g, `"${job.table}"`)
+      .replace(/:tsCol/g, `"${job.mapping.timestamp}"`);
+
+    const { rows } = await client.query(q);
+
+    // Update lastTs if timestamp column exists
+    if (rows.length && job.mapping.timestamp) {
+      const tsCol = job.mapping.timestamp;
+      job.lastTs = rows[rows.length - 1][tsCol];
+    }
+
+    return rows;
+  }
+
+
   async _pollRedis(job) {
     // For Redis we poll recently-seen keys via SCAN + check TTL changes
     const client = dbConnector.getRawConn(job.sourceId);
@@ -223,7 +283,7 @@ class AutoMonitor extends EventEmitter {
           if (data && typeof data === 'object') {
             rows.push({ _redisKey: key, ...data });
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     } while (cursor !== '0' && scanned < 200);
 
@@ -238,14 +298,14 @@ class AutoMonitor extends EventEmitter {
       return col ? row[col] : undefined;
     };
 
-    const userId    = String(get('userId') || get('email') || row._redisKey || 'unknown');
-    const ip        = String(get('ip') || '');
+    const userId = String(get('userId') || get('email') || row._redisKey || 'unknown');
+    const ip = String(get('ip') || '');
     const userAgent = String(get('userAgent') || '');
     const timestamp = get('timestamp') ? new Date(get('timestamp')) : new Date();
-    const endpoint  = String(get('endpoint') || get('action') || table);
-    const method    = String(get('method') || 'GET');
-    const status    = get('status');
-    const action    = String(get('action') || 'db_event');
+    const endpoint = String(get('endpoint') || get('action') || table);
+    const method = String(get('method') || 'GET');
+    const status = get('status');
+    const action = String(get('action') || 'db_event');
 
     // Determine activity type
     let activityType = action;
@@ -273,7 +333,7 @@ class AutoMonitor extends EventEmitter {
 
   _getService() {
     if (!this._threatService) {
-      try { this._threatService = require('../services/threatDetectionService'); } catch (_) {}
+      try { this._threatService = require('../services/threatDetectionService'); } catch (_) { }
     }
     return this._threatService;
   }

@@ -56,7 +56,7 @@ async function tryCreateDatabase() {
   const cfg = platformDb.getConfig();
   const opts = platformDb.buildSequelizeOptions(cfg);
   
-  if (opts.url) {
+  if (opts.url || opts.dialect === 'sqlite' || cfg.dialect === 'sqlite') {
     return;
   }
 
@@ -135,21 +135,12 @@ const connectDB = async (options = {}) => {
 };
 
 async function savePlatformConfig(patch) {
-  const saved = platformDb.saveConfig(patch);
-  const cfg = platformDb.getConfig();
-  const dbConnector = require('../core/dbConnector');
-  try {
-    await dbConnector.testConnection({
-      ...cfg,
-      type: 'postgres',
-      id: '__platform_test__',
-      connectionMode: cfg.connectionMode,
-      connectionString: cfg.connectionString,
-    });
-    return { config: saved, tested: true, needsRestart: true };
-  } catch (err) {
-    return { config: saved, tested: false, error: err.message, needsRestart: true };
-  }
+  return {
+    tested: false,
+    needsRestart: false,
+    error: 'Platform database is managed by GhostTrace (SQLite only). Connect external databases under Data Sources.',
+    config: platformDb.sanitizePublic(platformDb.getConfig()),
+  };
 }
 
 const isDbReady = () => dbReady;

@@ -6,10 +6,11 @@ const EventEmitter = require('events');
 const { mergeConfig, toDisplayUri } = require('../utils/connectionParser');
 const dataSourceStore = require('../services/dataSourceStore');
 
-function getPg()      { try { return require('pg'); } catch { return null; } }
-function getMysql()   { try { return require('mysql2/promise'); } catch { return null; } }
-function getMongo()   { try { return require('mongoose'); } catch { return null; } }
-function getRedis()   { try { return require('ioredis'); } catch { return null; } }
+function getPg() { try { return require('pg'); } catch { return null; } }
+function getMysql() { try { return require('mysql2/promise'); } catch { return null; } }
+function getMongo() { try { return require('mongoose'); } catch { return null; } }
+function getRedis() { try { return require('ioredis'); } catch { return null; } }
+function getFirebaseAdmin() { try { return require('firebase-admin'); } catch { return null; } }
 
 class DbConnector extends EventEmitter {
   constructor() {
@@ -202,6 +203,23 @@ class DbConnector extends EventEmitter {
     return conn;
   }
 
+  async _connectFirebase(cfg) {
+    const admin = getFirebaseAdmin();
+    if (!admin) throw new Error('firebase-admin driver not installed');
+
+    const cred = {
+      projectId: cfg.projectId,
+      privateKey: cfg.privateKey,
+      clientEmail: cfg.clientEmail,
+    };
+
+    // init only if not already initialized
+    if (!admin.apps.length) {
+      admin.initializeApp({ credential: admin.credential.cert(cred) });
+    }
+
+    return admin.app().firestore();
+  }
   async _connectRedis(cfg) {
     const Redis = getRedis();
     if (!Redis) throw new Error('ioredis driver not installed');

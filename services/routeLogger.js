@@ -3,6 +3,8 @@
  * Tracks all requests through secured routes with full details
  */
 
+const crypto = require('crypto');
+
 class RouteLogger {
   constructor() {
     this.routes = new Map(); // route key -> metadata
@@ -74,7 +76,7 @@ class RouteLogger {
     this.updateRouteFromRequest(req);
     
     const log = {
-      id: Date.now() + Math.random().toString(36).substr(2, 9),
+      id: crypto.randomUUID(),
       timestamp: new Date(),
       method: req.method,
       path: this.extractRoutePath(req),

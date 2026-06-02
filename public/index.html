@@ -501,24 +501,23 @@
           <form id="platformDbForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end">
             <div class="form-group">
               <label>Mode</label>
-              <select id="pf-mode" style="height:36px">
+              <select id="pf-mode" style="height:36px" disabled>
                 <option value="fields">Host / Port / Fields</option>
                 <option value="uri">Connection URI</option>
               </select>
             </div>
-            <div class="form-group pf-fields"><label>Host</label><input type="text" id="pf-host" placeholder="localhost"></div>
-            <div class="form-group pf-fields"><label>Port</label><input type="number" id="pf-port" placeholder="5432"></div>
-            <div class="form-group pf-fields"><label>Database</label><input type="text" id="pf-database" placeholder="dna"></div>
-            <div class="form-group pf-fields"><label>User</label><input type="text" id="pf-username" placeholder="postgres"></div>
-            <div class="form-group pf-fields"><label>Password</label><input type="password" id="pf-password" placeholder="••••••"></div>
+            <div class="form-group pf-fields"><label>Host</label><input type="text" id="pf-host" placeholder="localhost" disabled></div>
+            <div class="form-group pf-fields"><label>Port</label><input type="number" id="pf-port" placeholder="5432" disabled></div>
+            <div class="form-group pf-fields"><label>Database</label><input type="text" id="pf-database" placeholder="ghosttrace" disabled></div>
+            <div class="form-group pf-fields"><label>User</label><input type="text" id="pf-username" placeholder="ghosttrace" disabled></div>
+            <div class="form-group pf-fields"><label>Password</label><input type="password" id="pf-password" placeholder="managed" disabled></div>
             <div class="form-group pf-uri" style="display:none;grid-column:1/-1"><label>PostgreSQL URI</label>
-              <input type="text" id="pf-uri" placeholder="postgresql://user:pass@host:5432/dna" style="width:100%"></div>
-            <div style="display:flex;gap:8px">
-              <button type="button" class="btn-sm" id="pf-testBtn">Test</button>
-              <button type="submit" class="btn-sm btn-primary">Save</button>
-            </div>
+              <input type="text" id="pf-uri" placeholder="managed by GhostTrace" style="width:100%" disabled></div>
           </form>
           <div id="platformDbStatus" style="margin-top:8px;font-size:11px;color:var(--text-dim)"></div>
+          <div style="margin-top:6px;font-size:11px;color:var(--text-dim)">
+            Managed by GhostTrace (SQLite). Connect external databases under Data Sources for monitoring.
+          </div>
         </div>
 
         <div style="display: grid; grid-template-columns: 280px 1fr; gap: 16px;">
@@ -788,11 +787,11 @@
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                 <div class="form-group">
                   <label>Client ID / User ID</label>
-                  <input type="text" id="af-userId" placeholder="user_99" value="user_pocketbase">
+                  <input type="text" id="af-userId" placeholder="user_99">
                 </div>
                 <div class="form-group">
                   <label>Account Reference ID</label>
-                  <input type="text" id="af-accountId" placeholder="acc_001" value="acc_graduation">
+                  <input type="text" id="af-accountId" placeholder="acc_001">
                 </div>
               </div>
 
@@ -808,18 +807,18 @@
                 </div>
                 <div class="form-group">
                   <label>Route Endpoint</label>
-                  <input type="text" id="af-endpoint" placeholder="/api/admin/collections" value="/api/admin/collections">
+                  <input type="text" id="af-endpoint" placeholder="/api/admin/collections">
                 </div>
               </div>
 
               <div style="display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px;">
                 <div class="form-group">
                   <label>Network IP</label>
-                  <input type="text" id="af-ip" placeholder="192.168.1.100" value="102.43.20.91">
+                  <input type="text" id="af-ip" placeholder="192.168.1.100">
                 </div>
                 <div class="form-group">
                   <label>Network Geolocation</label>
-                  <input type="text" id="af-location" placeholder="Cairo, Egypt" value="Cairo, Egypt">
+                  <input type="text" id="af-location" placeholder="Cairo, Egypt">
                 </div>
               </div>
 
@@ -834,16 +833,13 @@
                 </div>
                 <div class="form-group">
                   <label>User Agent Header</label>
-                  <input type="text" id="af-ua" placeholder="Mozilla/5.0..." value="Mozilla/5.0 (X11; Linux x86_64)">
+                  <input type="text" id="af-ua" placeholder="Mozilla/5.0...">
                 </div>
               </div>
 
               <div class="form-group">
                 <label>JSON Request Body Payload</label>
-                <textarea id="af-body" style="height: 90px; font-family: var(--mono); font-size: 11px;">{
-  "isAdminAccess": true,
-  "overrideRules": true
-}</textarea>
+                <textarea id="af-body" style="height: 90px; font-family: var(--mono); font-size: 11px;" placeholder='{"field":"value"}'></textarea>
               </div>
 
               <button type="submit" class="btn-accent" id="analyzeBtn" style="width: 100%; justify-content: center; height: 40px; margin-top: 10px;">

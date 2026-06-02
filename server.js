@@ -78,13 +78,16 @@ app.use(cors({
 
 // ─── API rate limiting ────────────────────────────────────────────────────────
 
-app.use('/api/', rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 500,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many requests, please try again later.' },
-}));
+const apiRateLimitMax = parseInt(process.env.API_RATE_LIMIT_MAX || '500', 10);
+if (apiRateLimitMax > 0) {
+  app.use('/api/', rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: apiRateLimitMax,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Too many requests, please try again later.' },
+  }));
+}
 
 // ─── Body parsing ─────────────────────────────────────────────────────────────
 
@@ -186,10 +189,16 @@ app.get('/health', async (req, res) => {
     aiStatus = await require('./services/aiService').getStatus();
   } catch (_) { /* optional */ }
 
+  let version = '0.0.0';
+  try {
+    version = require('./package.json').version;
+  } catch (_) {
+    // package.json may not exist in some builds
+  }
   res.status(healthy ? 200 : 503).json({
     status: healthy ? 'OK' : 'DEGRADED',
     service: 'GhostTrace SOC Platform',
-    version: require('./package.json').version,
+    version,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
     mode: NODE_ENV,

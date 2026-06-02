@@ -27,6 +27,8 @@ const threatDetectionService = require('../services/threatDetectionService');
 const { generateClientDNA, generateClientDNAObject } = require('../utils/dna');
 const RequestLogger = require('./requestLogger');
 const routeLogger = require('../services/routeLogger');
+const idsEngine = require('../core/idsEngine');
+const geoService = require('../services/geoService');
 
 const DEFAULT_ALLOWLIST = [
   '/health',
@@ -51,10 +53,14 @@ module.exports = function createProtectionMiddleware(options = {}) {
     mapActivity         = defaultMapActivity,
     onThreat            = null,
     routePath           = null,
+    idsEnabled          = process.env.IDS_ENABLED !== 'false',
+    idsBlock            = process.env.IDS_BLOCK === 'true',
+    idsBlockThreshold   = parseInt(process.env.IDS_BLOCK_THRESHOLD || '85', 10),
   } = options;
 
   const combinedAllowlist = [...DEFAULT_ALLOWLIST, ...allowlist];
   const rateLimitMap = new Map();
+  const rateLimitEnabled = Number.isFinite(rateLimitPerWindow) && rateLimitPerWindow > 0;
 
   return async function protectionMiddleware(req, res, next) {
     const startTime = Date.now();
@@ -86,65 +92,89 @@ module.exports = function createProtectionMiddleware(options = {}) {
 
       // ── Rate Limiting ────────────────────────────────────────────────────
       const ip = extractIp(req);
-      const rlKey = `${dna}|${ip}`;
-      const now = Date.now();
-      let rl = rateLimitMap.get(rlKey);
-      if (!rl || rl.resetAt <= now) {
-        rl = { count: 0, resetAt: now + rateLimitWindowMs };
-        rateLimitMap.set(rlKey, rl);
+      if (rateLimitEnabled) {
+        const rlKey = `${dna}|${ip}`;
+        const now = Date.now();
+        let rl = rateLimitMap.get(rlKey);
+        if (!rl || rl.resetAt <= now) {
+          rl = { count: 0, resetAt: now + rateLimitWindowMs };
+          rateLimitMap.set(rlKey, rl);
+        }
+        rl.count++;
+        if (rl.count > rateLimitPerWindow) {
+          const retryAfter = Math.ceil((rl.resetAt - now) / 1000);
+          res.setHeader('Retry-After', retryAfter);
+          res.setHeader('X-Blocked-By', 'BehavioralDNA-RateLimit');
+          
+          // Log the blocked request
+          const blockedAnalysis = { 
+            blocked: true, 
+            riskScore: 100, 
+            threatLevel: 'critical',
+            anomalies: [{ type: 'rate_limit_exceeded', severity: 'critical' }]
+          };
+          routeLogger.logRequest(req, res, blockedAnalysis);
+          
+          return res.status(429).json({
+            success: false,
+            error: 'Rate limit exceeded',
+            retryAfterSeconds: retryAfter,
+          });
+        }
       }
-      rl.count++;
-      if (rl.count > rateLimitPerWindow) {
-        const retryAfter = Math.ceil((rl.resetAt - now) / 1000);
-        res.setHeader('Retry-After', retryAfter);
-        res.setHeader('X-Blocked-By', 'BehavioralDNA-RateLimit');
-        
-        // Log the blocked request
-        const blockedAnalysis = { 
-          blocked: true, 
-          riskScore: 100, 
-          threatLevel: 'critical',
-          anomalies: [{ type: 'rate_limit_exceeded', severity: 'critical' }]
-        };
+
+      const shouldBuildActivity = enableAnalysis || idsEnabled;
+      const { userId, accountId } = shouldBuildActivity ? identifyUser(req) : {};
+      const baseActivity = shouldBuildActivity ? mapActivity(req) : {};
+
+      const activity = shouldBuildActivity ? {
+        ...baseActivity,
+        userId,
+        accountId,
+        ipAddress: ip,
+        userAgent: req.headers['user-agent'],
+        timestamp: new Date(),
+        deviceInfo: {
+          ...(baseActivity.deviceInfo || {}),
+          fingerprint: dna,
+          features: dnaObj.features,
+        },
+        location: baseActivity.location || geoService.lookup(ip),
+        endpoint: req.originalUrl,
+        rawUrl: req.originalUrl,
+        query: req.query,
+        method: req.method,
+        body: req.body,
+        requestSize: parseInt(req.headers['content-length'] || '0', 10),
+      } : null;
+
+      const idsResult = (idsEnabled && activity) ? idsEngine.analyze(activity) : null;
+      if (idsResult?.flagged) {
+        req.idsAnalysis = idsResult;
+      }
+      if (idsResult?.flagged && idsBlock && idsResult.riskScore >= idsBlockThreshold) {
+        const retryAfter = Math.ceil(rateLimitWindowMs / 1000);
+        const blockedAnalysis = buildIdsBlockAnalysis(idsResult);
         routeLogger.logRequest(req, res, blockedAnalysis);
-        
-        return res.status(429).json({
+        res.setHeader('Retry-After', retryAfter);
+        res.setHeader('X-Blocked-By', 'GhostTrace-IDS');
+        return res.status(403).json({
           success: false,
-          error: 'Rate limit exceeded',
-          retryAfterSeconds: retryAfter,
+          error: 'Request blocked by IDS',
+          ids: idsResult,
         });
       }
 
       // ── Behavioral Analysis ──────────────────────────────────────────────
       let analysis = null;
-      if (enableAnalysis) {
-        const { userId, accountId } = identifyUser(req);
-        const baseActivity = mapActivity(req);
-
-        const activity = {
-          ...baseActivity,
-          userId,
-          accountId,
-          ipAddress: ip,
-          userAgent: req.headers['user-agent'],
-          timestamp: new Date(),
-          deviceInfo: {
-            ...(baseActivity.deviceInfo || {}),
-            fingerprint: dna,
-            features: dnaObj.features,
-          },
-          endpoint: req.originalUrl,
-          rawUrl: req.originalUrl,
-          query: req.query,
-          method: req.method,
-          body: req.body,
-          requestSize: parseInt(req.headers['content-length'] || '0', 10),
-        };
-
+      if (enableAnalysis && activity) {
         try {
           analysis = await threatDetectionService.analyzeActivity(activity);
           req.protectionAnalysis = analysis;
           req.clientDNAKey = analysis.profileKey;
+          if (idsResult?.flagged) {
+            analysis.ids = idsResult;
+          }
 
           // Capture response status for logging
           const originalSend = res.send;
@@ -213,6 +243,7 @@ module.exports = function createProtectionMiddleware(options = {}) {
       } else {
         // Log even without analysis
         const basicAnalysis = { riskScore: 0, threatLevel: 'none', blocked: false };
+        if (idsResult?.flagged) basicAnalysis.ids = idsResult;
         
         // Capture response for logging
         const originalSend = res.send;
@@ -270,4 +301,22 @@ function extractIp(req) {
     req.ip ||
     'unknown'
   );
+}
+
+function buildIdsBlockAnalysis(idsResult) {
+  const riskScore = idsResult?.riskScore || 0;
+  return {
+    blocked: true,
+    riskScore,
+    threatLevel: riskToLevel(riskScore),
+    anomalies: [],
+    ids: idsResult,
+  };
+}
+
+function riskToLevel(score) {
+  if (score >= 85) return 'critical';
+  if (score >= 70) return 'high';
+  if (score >= 40) return 'medium';
+  return 'low';
 }

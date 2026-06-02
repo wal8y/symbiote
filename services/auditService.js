@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { AuditLog } = require('../models');
 const { isDbReady } = require('../config/database');
 
@@ -6,6 +7,7 @@ const MAX_MEMORY = 5000;
 
 async function log({ action, actor = 'system', resourceType, resourceId, metadata = {}, ipAddress }) {
   const entry = {
+    id: crypto.randomUUID(),
     action,
     actor,
     resourceType,

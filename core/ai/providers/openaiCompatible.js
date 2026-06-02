@@ -13,17 +13,22 @@ async function complete({ apiKey, baseUrl, model, system, user, jsonMode, maxTok
     ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
   };
 
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(parseInt(process.env.AI_TIMEOUT_MS || '60000', 10)),
-  });
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(parseInt(process.env.AI_TIMEOUT_MS || '60000', 10)),
+    });
+  } catch (err) {
+    throw buildFetchError('OpenAI-compatible', url, err);
+  }
 
-  const data = await resp.json();
+  const data = await safeJson(resp);
   if (!resp.ok) {
     throw new Error(data?.error?.message || data?.message || `HTTP ${resp.status}`);
   }
@@ -32,23 +37,28 @@ async function complete({ apiKey, baseUrl, model, system, user, jsonMode, maxTok
 
 async function* stream(opts) {
   const url = `${(opts.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '')}/chat/completions`;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${opts.apiKey}`,
-    },
-    body: JSON.stringify({
-      model: opts.model,
-      stream: true,
-      messages: [
-        ...(opts.system ? [{ role: 'system', content: opts.system }] : []),
-        { role: 'user', content: opts.user },
-      ],
-      max_tokens: opts.maxTokens,
-      temperature: opts.temperature,
-    }),
-  });
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${opts.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: opts.model,
+        stream: true,
+        messages: [
+          ...(opts.system ? [{ role: 'system', content: opts.system }] : []),
+          { role: 'user', content: opts.user },
+        ],
+        max_tokens: opts.maxTokens,
+        temperature: opts.temperature,
+      }),
+    });
+  } catch (err) {
+    throw buildFetchError('OpenAI-compatible stream', url, err);
+  }
 
   if (!resp.ok) {
     const err = await resp.text();
@@ -80,6 +90,22 @@ async function* stream(opts) {
       } catch (_) { /* skip */ }
     }
   }
+}
+
+async function safeJson(resp) {
+  const text = await resp.text();
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    return { message: text };
+  }
+}
+
+function buildFetchError(label, url, err) {
+  const detail = err?.cause?.code || err?.cause?.errno || err?.cause?.message;
+  const base = err?.message || 'Fetch failed';
+  const extra = detail ? ` (${detail})` : '';
+  return new Error(`${label} request failed for ${url}. ${base}${extra}`);
 }
 
 module.exports = { complete, stream };

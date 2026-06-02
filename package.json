@@ -1,0 +1,52 @@
+{
+  "name": "ghosttrace",
+  "version": "3.1.0",
+  "description": "Production-grade behavioral defense for Node.js/Express with a built-in SOC dashboard.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "license": "MIT",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "lib/",
+    "middleware/",
+    "services/",
+    "models/",
+    "core/",
+    "utils/",
+    "routes/",
+    "config/",
+    "public/",
+    "README.md"
+  ],
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "test:auth": "bash scripts/test-auth-and-api.sh"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.12.0",
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.0",
+    "geoip-lite": "^1.4.2",
+    "helmet": "^7.1.0",
+    "http-proxy-middleware": "^2.0.6",
+    "jsonwebtoken": "^9.0.2",
+    "node-fetch": "^3.3.2",
+    "sequelize": "^6.37.3",
+    "sqlite3": "^5.1.7"
+  },
+  "optionalDependencies": {
+    "ioredis": "^5.4.1",
+    "mongoose": "^8.5.0",
+    "mysql2": "^3.11.0",
+    "pg": "^8.12.0"
+  },
+  "devDependencies": {
+    "supertest": "^7.2.2"
+  }
+}

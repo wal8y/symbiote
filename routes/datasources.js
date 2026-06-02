@@ -63,15 +63,14 @@ router.delete('/jobs/:jobId', (req, res) => {
 });
 
 router.get('/defaults', (req, res) => {
-  const env = platformDb.getConfig();
   res.json({
     success: true,
     data: {
       postgres: {
-        host: env.host,
-        port: env.port,
-        database: env.database,
-        username: env.username,
+        host: 'localhost',
+        port: 5432,
+        database: 'app_db',
+        username: 'postgres',
         connectionMode: 'fields',
       },
       mysql: { host: 'localhost', port: 3306, database: 'mysql', connectionMode: 'fields' },
@@ -86,38 +85,32 @@ router.get('/defaults', (req, res) => {
 // ── Platform database (GhostTrace persistence) ────────────────────────────────
 
 router.get('/platform', (req, res) => {
+  const cfg = platformDb.getConfig();
   res.json({
     success: true,
     data: {
-      ...platformDb.sanitizePublic(platformDb.getConfig()),
+      ...platformDb.sanitizePublic(cfg),
+      readOnly: true,
+      message: 'Platform database is managed by GhostTrace (SQLite). External databases are monitored via Data Sources.',
       connected: isDbReady(),
     },
   });
 });
 
 router.post('/platform/test', async (req, res) => {
-  try {
-    const cfg = mergeConfig({ ...req.body, type: 'postgres', id: '__platform_test__' });
-    await dbConnector.testConnection(cfg);
-    res.json({ success: true, message: 'Platform database connection successful' });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
+  res.status(400).json({
+    success: false,
+    error: 'Platform database is managed by GhostTrace (SQLite). Use Data Sources to test external connections.',
+  });
 });
 
 router.put('/platform', async (req, res) => {
-  try {
-    const result = await savePlatformConfig(req.body);
-    res.json({
-      success: true,
-      data: result,
-      message: result.tested
-        ? 'Platform database settings saved. Restart the server to apply.'
-        : 'Settings saved but connection test failed — fix credentials and retry',
-    });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
+  const result = await savePlatformConfig(req.body);
+  res.status(400).json({
+    success: false,
+    data: result,
+    error: result.error,
+  });
 });
 
 // ── External data sources ─────────────────────────────────────────────────────

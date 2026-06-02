@@ -1,4 +1,5 @@
 const EventEmitter = require('events');
+const crypto = require('crypto');
 const logAiService = require('../services/logAiService');
 const geoService = require('../services/geoService');
 
@@ -8,7 +9,6 @@ logEmitter.setMaxListeners(50);
 class RequestLogger {
   static logs = [];
   static maxLogs = parseInt(process.env.LOG_MAX_ENTRIES || '2000', 10);
-  static _idCounter = 1;
 
   static async logRequest(req, res, responseData = null, startTime = Date.now()) {
     const path = req.path || req.originalUrl?.split('?')[0];
@@ -23,7 +23,7 @@ class RequestLogger {
     });
 
     const logEntry = {
-      id: `log-${RequestLogger._idCounter++}`,
+      id: crypto.randomUUID(),
       timestamp: new Date().toISOString(),
       method: req.method,
       path,

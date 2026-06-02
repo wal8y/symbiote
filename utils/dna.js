@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const geoService = require('../services/geoService');
 
 function normalize(str) {
   return (str || '').toString().trim().toLowerCase();
@@ -70,6 +71,14 @@ function extractPatterns(req) {
   // Request timing bucket (hour of day)
   const hour = new Date().getUTCHours();
   const hourBucket = hour < 6 ? 'night' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+  const dayBucket = new Date().getUTCDay(); // 0-6
+  const timeBucket = `${dayBucket}:${hourBucket}`;
+
+  // Geolocation bucket (country/region)
+  const geo = geoService.lookup(ip);
+  const geoBucket = geo?.private
+    ? 'private'
+    : `${geo?.country || '??'}:${geo?.region || geo?.city || '?'}`;
 
   // Path shape (replace numbers and GUID-like tokens)
   const path = (req.originalUrl || '/').split('?')[0];
@@ -78,7 +87,20 @@ function extractPatterns(req) {
     .replace(/\b\d+\b/g, ':num')
     .toLowerCase();
 
-  return { browser, os, deviceClass, lang, screenBucket, tzBucket, ipClass, hourBucket, pathShape };
+  return {
+    browser,
+    os,
+    deviceClass,
+    lang,
+    screenBucket,
+    tzBucket,
+    ipClass,
+    hourBucket,
+    dayBucket,
+    timeBucket,
+    geoBucket,
+    pathShape,
+  };
 }
 
 // Build a stable fingerprint payload from request properties + extracted patterns
