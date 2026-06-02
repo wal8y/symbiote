@@ -1,5 +1,5 @@
 {
-  "name": "ghosttrace",
+  "name": "@wal8y/ghosttrace",
   "version": "3.1.0",
   "description": "Production-grade behavioral defense for Node.js/Express with a built-in SOC dashboard.",
   "main": "index.js",
