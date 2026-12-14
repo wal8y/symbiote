@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+.npmrc
+*.tgz
 # DB config
 config/
 # Environment variables
@@ -40,6 +42,7 @@ ghost-trace-*
 *.sqlite3
 data/datasources.json
 data/platform-db.json
+data/.jwt-secret
 
 # Temporary files
 tmp/

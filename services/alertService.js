@@ -3,6 +3,8 @@ const { Alert, Incident } = require('../models');
 const { isDbReady, sequelize } = require('../config/database');
 const { mapAnomalies } = require('../core/mitreMapper');
 const auditService = require('./auditService');
+const suppressionService = require('./suppressionService');
+const webhookService = require('./webhookService');
 
 const memoryAlerts = new Map();
 
@@ -24,6 +26,11 @@ function buildTitle(anomalies, activity) {
 async function createFromDetection({ activity, anomalies, riskScore, profileKey, explanation }) {
   if (!anomalies?.length && riskScore < 30) return null;
 
+  const service = activity?.service || process.env.SERVICE_NAME || 'venom';
+  const rule = anomalies[0]?.type || anomalies[0]?.label || '*';
+  const path = String(activity?.endpoint || activity?.path || '/').split('?')[0];
+  if (await suppressionService.matches({ service, path, rule })) return null;
+
   const mitre = mapAnomalies(anomalies);
   const topSeverity = anomalies.reduce((max, a) => {
     const ranks = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
@@ -35,7 +42,8 @@ async function createFromDetection({ activity, anomalies, riskScore, profileKey,
     description: `Detected ${anomalies.length} anomal${anomalies.length === 1 ? 'y' : 'ies'}: ${mitre.anomalyTypes.join(', ')}`,
     severity: severityFromRisk(riskScore, topSeverity),
     status: 'new',
-    source: 'behavioral_dna',
+    source: activity?.source || 'behavioral_dna',
+    service,
     profileKey,
     ipAddress: activity?.ipAddress || null,
     userId: activity?.userId || null,
@@ -63,7 +71,11 @@ async function createFromDetection({ activity, anomalies, riskScore, profileKey,
     if (alert.severity === 'critical' && process.env.AUTO_ESCALATE_CRITICAL !== 'false') {
       await autoEscalateToIncident(alert);
     }
-    return alert.toJSON();
+    const json = alert.toJSON();
+    webhookService.dispatch('alert.created', json).catch((err) => {
+      console.warn('[Venom] webhook dispatch failed:', err.message);
+    });
+    return json;
   }
 
   const id = `mem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -171,12 +183,15 @@ async function updateStatus(id, { status, resolutionNotes, assignedTo, actor = '
       resourceId: id,
       metadata: { resolutionNotes },
     });
-    return alert.toJSON();
+    const json = alert.toJSON();
+    if (status === 'false_positive') await suppressionService.createFromAlert(json);
+    return json;
   }
 
   const mem = memoryAlerts.get(id);
   if (!mem) return null;
   Object.assign(mem, updates);
+  if (status === 'false_positive') await suppressionService.createFromAlert(mem);
   return mem;
 }
 

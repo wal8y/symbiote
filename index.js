@@ -1,19 +1,18 @@
 /**
- * GhostTrace - Drop-in behavioral detection & response for Node.js/Express
- * 
- * Quick Start:
- *   const ghosttrace = require('ghosttrace');
- *   await ghosttrace.init({ adminEmail: '...', adminPassword: '...' });
- *   app.use('/api', ghosttrace.secure());
- * 
- * @see https://github.com/yourusername/ghosttrace
+ * Venom — proxy and event ingest for any HTTP backend, plus a SOC console.
+ *
+ *   const venom = require('venom-soc');
+ *   await venom.init();
+ *   app.use('/api', venom.secure({ path: '/api', app }));
+ *
+ * @see https://github.com/Khaledghost/venom
  */
 
-const ghosttrace = {
+const venom = {
   init: require('./lib/init'),
   secure: require('./lib/middleware'),
   version: require('./package.json').version,
 };
 
-module.exports = ghosttrace;
-module.exports.default = ghosttrace;
+module.exports = venom;
+module.exports.default = venom;

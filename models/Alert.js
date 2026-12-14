@@ -24,6 +24,7 @@ const Alert = sequelize.define('Alert', {
     type: enumType(['behavioral_dna', 'external_monitor', 'manual', 'api', 'webhook']),
     defaultValue: 'behavioral_dna',
   },
+  service: { type: DataTypes.STRING(128), allowNull: true, index: true },
   profileKey: { type: DataTypes.STRING(256), allowNull: true, index: true },
   ipAddress: { type: DataTypes.STRING(64), allowNull: true, index: true },
   userId: { type: DataTypes.STRING(128), allowNull: true },

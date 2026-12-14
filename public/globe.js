@@ -15,7 +15,7 @@
   let sse = null;
   let mapReady = false;
   const pendingVisitors = [];
-  let serverGeo = { lat: 51.5074, lon: -0.1278, label: 'GhostTrace' };
+  let serverGeo = { lat: 51.5074, lon: -0.1278, label: 'Venom' };
   const countryCounts = new Map();
 
   async function loadCountries() {

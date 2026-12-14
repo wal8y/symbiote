@@ -107,7 +107,13 @@ const connectDB = async (options = {}) => {
       console.log(`  ✓ Database connected (${cfg.host}:${cfg.port}/${cfg.database})`);
 
       if (process.env.DB_SYNC === 'true' || process.env.GHOST_DB_SYNC === 'true' || cfg.dialect === 'sqlite') {
-        await sequelize.sync({ alter: true });
+        // SQLite alter rebuilds tables through a *_backup copy. A leftover
+        // backup from a failed alter makes every later start crash, so only
+        // alter SQLite when it is explicitly requested.
+        const alter = process.env.DB_SYNC_ALTER === 'true'
+          || ((process.env.DB_SYNC === 'true' || process.env.GHOST_DB_SYNC === 'true') && cfg.dialect !== 'sqlite');
+        await sequelize.sync(alter ? { alter: true } : {});
+        await require('../lib/ensureSchema').ensureSchema(sequelize);
         console.log('  ✓ Database tables synced');
         const policyService = require('../services/policyService');
         await policyService.seedDefaults();

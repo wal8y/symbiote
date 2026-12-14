@@ -1,7 +1,37 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const userService = require('../services/userService');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-for-dev';
+const WEAK_SECRETS = new Set([
+  'super-secret-key-for-dev',
+  'super-secret-key-change-this-in-production',
+  'change-me-use-openssl-rand-hex-32',
+  'change-me-to-a-strong-password',
+]);
+
+function loadJwtSecret() {
+  const fromEnv = process.env.JWT_SECRET || '';
+  if (fromEnv.length >= 32 && !WEAK_SECRETS.has(fromEnv)) return fromEnv;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Set JWT_SECRET to a random string of at least 32 characters');
+  }
+
+  const file = path.join(process.cwd(), 'data', '.jwt-secret');
+  try {
+    const existing = fs.readFileSync(file, 'utf8').trim();
+    if (existing.length >= 32) return existing;
+  } catch (_) { /* generate below */ }
+
+  const generated = crypto.randomBytes(32).toString('hex');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, generated, { mode: 0o600 });
+  console.warn('  ⚠️  JWT_SECRET is missing or a known default. Wrote a local secret to data/.jwt-secret');
+  return generated;
+}
+
+const JWT_SECRET = loadJwtSecret();
 
 function signToken(user) {
   return jwt.sign(

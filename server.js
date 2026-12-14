@@ -7,6 +7,7 @@
  */
 
 require('dotenv').config();
+require('./lib/loadConfig').applyFileConfig();
 const express    = require('express');
 const cors       = require('cors');
 const helmet     = require('helmet');
@@ -36,6 +37,7 @@ const { wrapRouter }           = require('./utils/wrapRouter');
 const RequestLogger            = require('./middleware/requestLogger');
 const createProtectionMiddleware = require('./middleware/protection');
 const authRoutes = require('./routes/auth');
+const eventRoutes = require('./routes/events');
 const { authenticate, redirectIfNeedsSetup, requireRole } = require('./middleware/auth');
 
 const { connectDB, isDbReady } = require('./config/database');
@@ -66,8 +68,10 @@ app.use(helmet({
       fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://cdnjs.cloudflare.com'],
       imgSrc: ["'self'", 'data:', 'https:'],
       connectSrc: ["'self'", process.env.PUBLIC_URL || `http://localhost:${PORT}`, 'ws://localhost:*', 'wss://*'],
+      upgradeInsecureRequests: null,
     },
   },
+  hsts: NODE_ENV === 'production' ? { maxAge: 15552000, includeSubDomains: true } : false,
   crossOriginEmbedderPolicy: false,
 }));
 
@@ -126,14 +130,17 @@ app.use(createProtectionMiddleware({
     '/api/soc/feed',
     '/api/alerts/stream',
     '/api/sources/events/stream',
-    /\.(css|js|html|png|jpeg|jpg|svg)$/,
+    /\.(css|js|html|png|jpeg|jpg|svg|ico|map|woff2?)$/,
     '/assets/',
+    '/vendor/',
+    '/api/v1/',
   ],
 }));
 
 // ─── API Routes ───────────────────────────────────────────────────────────────
 
 app.use('/api/auth', authRoutes);
+app.use('/api/v1', eventRoutes);
 
 // Public API for behavior tracking
 app.use('/api/behavior', wrapRouter(behavioralTrackingRoutes));
@@ -197,7 +204,7 @@ app.get('/health', async (req, res) => {
   }
   res.status(healthy ? 200 : 503).json({
     status: healthy ? 'OK' : 'DEGRADED',
-    service: 'GhostTrace SOC Platform',
+    service: 'Venom',
     version,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
@@ -254,24 +261,51 @@ async function start() {
     }
   }
 
+  try {
+    const removed = await require('./services/eventService').prune();
+    if (removed) console.log(`  🧹  Pruned ${removed} event(s) past retention`);
+  } catch (err) {
+    console.warn(`  ⚠ Event retention prune failed: ${err.message}`);
+  }
+
+  const upstream = process.env.UPSTREAM_URL || TARGET_ORIGIN;
+  let proxyServer = null;
+  if (upstream && process.env.VENOM_PROXY !== 'false') {
+    try {
+      proxyServer = await require('./lib/proxyServer').startProxy({
+        upstream,
+        port: process.env.PROXY_PORT || '8080',
+        serviceName: process.env.SERVICE_NAME || 'upstream',
+      });
+    } catch (err) {
+      console.error(`  ❌ Proxy did not start: ${err.message}`);
+    }
+  }
+
   const server = app.listen(PORT, HOST, () => {
-    console.log(`\n  👻 GhostTrace SOC Platform`);
+    const proxyPort = process.env.PROXY_PORT || '8080';
+    console.log(`\n  Venom`);
     console.log(`  ─────────────────────────────────────`);
     console.log(`  🌐  Dashboard:   http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
     console.log(`  🔒  Mode:        ${NODE_ENV}`);
     console.log(`  🗄️   Database:    ${process.env.DB_ENABLED === 'false' ? 'disabled' : isDbReady() ? 'connected' : 'unavailable'}`);
     console.log(`  🤖  AI:          ${process.env.GEMINI_API_KEY ? 'Gemini' : process.env.OLLAMA_ENABLED === 'true' ? 'Ollama' : 'Rule-based fallback'}`);
-    if (TARGET_ORIGIN) {
-      console.log(`  ➡️   Proxying to: ${TARGET_ORIGIN}`);
+    if (proxyServer) {
+      console.log(`  ➡️   Proxy:       http://localhost:${proxyPort} -> ${upstream}`);
     }
     console.log(`  ─────────────────────────────────────\n`);
   });
 
   const shutdown = (signal) => {
     console.log(`\n${signal} received — shutting down gracefully`);
-    server.close(() => {
-      const { sequelize } = require('./config/database');
-      sequelize.close().finally(() => process.exit(0));
+    const closeProxy = proxyServer
+      ? new Promise((resolve) => proxyServer.close(resolve))
+      : Promise.resolve();
+    closeProxy.finally(() => {
+      server.close(() => {
+        const { sequelize } = require('./config/database');
+        sequelize.close().finally(() => process.exit(0));
+      });
     });
     setTimeout(() => process.exit(1), 10000).unref();
   };

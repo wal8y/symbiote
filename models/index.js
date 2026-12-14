@@ -7,6 +7,9 @@ const SecurityPolicy = require('./SecurityPolicy');
 const AuditLog = require('./AuditLog');
 const AiProviderConfig = require('./AiProviderConfig');
 const User = require('./User');
+const SecurityEvent = require('./SecurityEvent');
+const WebhookEndpoint = require('./WebhookEndpoint');
+const Suppression = require('./Suppression');
 
 Incident.hasMany(Alert, { foreignKey: 'incidentId', as: 'alerts' });
 Alert.belongsTo(Incident, { foreignKey: 'incidentId', as: 'incident' });
@@ -21,4 +24,7 @@ module.exports = {
   AuditLog,
   AiProviderConfig,
   User,
+  SecurityEvent,
+  WebhookEndpoint,
+  Suppression,
 };

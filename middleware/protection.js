@@ -56,6 +56,8 @@ module.exports = function createProtectionMiddleware(options = {}) {
     idsEnabled          = process.env.IDS_ENABLED !== 'false',
     idsBlock            = process.env.IDS_BLOCK === 'true',
     idsBlockThreshold   = parseInt(process.env.IDS_BLOCK_THRESHOLD || '85', 10),
+    serviceName         = process.env.SERVICE_NAME || 'venom',
+    recordEvents        = false,
   } = options;
 
   const combinedAllowlist = [...DEFAULT_ALLOWLIST, ...allowlist];
@@ -146,7 +148,24 @@ module.exports = function createProtectionMiddleware(options = {}) {
         method: req.method,
         body: req.body,
         requestSize: parseInt(req.headers['content-length'] || '0', 10),
+        service: serviceName,
       } : null;
+
+      if (recordEvents && activity) {
+        res.on('finish', () => {
+          require('../services/eventService').record({
+            service: activity.service,
+            method: activity.method,
+            path: activity.endpoint,
+            status: res.statusCode,
+            srcIp: activity.ipAddress,
+            userId: activity.userId,
+            userAgent: activity.userAgent,
+            blocked: res.statusCode === 403 || res.statusCode === 429,
+            occurredAt: activity.timestamp,
+          }).catch((err) => console.warn('[Venom] event record failed:', err.message));
+        });
+      }
 
       const idsResult = (idsEnabled && activity) ? idsEngine.analyze(activity) : null;
       if (idsResult?.flagged) {
@@ -157,7 +176,7 @@ module.exports = function createProtectionMiddleware(options = {}) {
         const blockedAnalysis = buildIdsBlockAnalysis(idsResult);
         routeLogger.logRequest(req, res, blockedAnalysis);
         res.setHeader('Retry-After', retryAfter);
-        res.setHeader('X-Blocked-By', 'GhostTrace-IDS');
+        res.setHeader('X-Blocked-By', 'Venom-IDS');
         return res.status(403).json({
           success: false,
           error: 'Request blocked by IDS',

@@ -47,7 +47,7 @@ async function getCommandCenter() {
     const version = process.env.GHOSTTRACE_VERSION || '0.0.0';
 
     return {
-      platform: 'GhostTrace SOC',
+      platform: 'Venom',
       version,
       persistence: isDbReady() ? 'sqlite' : 'memory',
       kpis: {
@@ -71,7 +71,7 @@ async function getCommandCenter() {
   } catch (err) {
     console.warn('[SOC] Command center fallback:', err.message);
     return {
-      platform: 'GhostTrace SOC',
+      platform: 'Venom',
       version: '0.0.0',
       persistence: isDbReady() ? 'sqlite' : 'memory',
       kpis: {

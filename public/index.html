@@ -3,26 +3,26 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GhostTrace | SOC Platform</title>
+  <title>Venom | SOC Platform</title>
   <link rel="icon" href="/assets/logo-dark.png" type="image/png">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="soc.css">
   <link rel="stylesheet" href="ghosttrace.css">
   <link rel="stylesheet" href="rtwv-map.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
-  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <script src="/vendor/chart.js"></script>
+  <script src="/vendor/d3.js"></script>
+  <script src="/vendor/topojson-client.js"></script>
 </head>
 <body>
   
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-logo">
       <div class="brand-row">
-        <img src="/assets/logo-light.png" alt="GhostTrace" class="brand-logo brand-logo--black" width="48" height="48">
-        <img src="/assets/logo-dark.png" alt="GhostTrace" class="brand-logo brand-logo--white" width="48" height="48">
+        <img src="/assets/logo-light.png" alt="Venom" class="brand-logo brand-logo--black" width="48" height="48">
+        <img src="/assets/logo-dark.png" alt="Venom" class="brand-logo brand-logo--white" width="48" height="48">
         <div class="brand-wordmark">
-          <span class="brand-name">GhostTrace</span>
+          <span class="brand-name">Venom</span>
           <span class="brand-sub">SOFTWARE</span>
         </div>
       </div>
@@ -495,7 +495,7 @@
 
       <!-- ==================== PAGE: DATA SOURCES ==================== -->
       <section class="page" id="page-sources">
-        <!-- Platform DB (GhostTrace persistence) -->
+        <!-- Platform DB (Venom persistence) -->
         <div class="card" style="padding:16px;margin-bottom:16px" id="platformDbCard">
           <h4 class="theme-panel-title" style="margin-bottom:12px;font-size:11px"><i class="fas fa-server"></i> Platform Database (SOC persistence)</h4>
           <form id="platformDbForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end">
@@ -512,11 +512,11 @@
             <div class="form-group pf-fields"><label>User</label><input type="text" id="pf-username" placeholder="ghosttrace" disabled></div>
             <div class="form-group pf-fields"><label>Password</label><input type="password" id="pf-password" placeholder="managed" disabled></div>
             <div class="form-group pf-uri" style="display:none;grid-column:1/-1"><label>PostgreSQL URI</label>
-              <input type="text" id="pf-uri" placeholder="managed by GhostTrace" style="width:100%" disabled></div>
+              <input type="text" id="pf-uri" placeholder="managed by Venom" style="width:100%" disabled></div>
           </form>
           <div id="platformDbStatus" style="margin-top:8px;font-size:11px;color:var(--text-dim)"></div>
           <div style="margin-top:6px;font-size:11px;color:var(--text-dim)">
-            Managed by GhostTrace (SQLite). Connect external databases under Data Sources for monitoring.
+            Managed by Venom (SQLite). Connect external databases under Data Sources for monitoring.
           </div>
         </div>
 

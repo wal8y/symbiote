@@ -193,7 +193,7 @@ window.RouteMonitor = {
           `;
         }).join('');
       } else {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-secondary);">No routes registered yet. Add ghosttrace.secure() to your routes.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-secondary);">No routes registered yet. Point Venom at an upstream, or call venom.secure() in an Express app.</td></tr>';
       }
     } catch (error) {
       console.error('[RouteMonitor] Failed to load routes:', error);

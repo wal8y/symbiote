@@ -25,6 +25,6 @@ test('IDS blocks malicious requests and returns findings', async () => {
     .set('User-Agent', '');
 
   assert.equal(res.statusCode, 403);
-  assert.equal(res.headers['x-blocked-by'], 'GhostTrace-IDS');
+  assert.equal(res.headers['x-blocked-by'], 'Venom-IDS');
   assert.ok(res.body?.ids?.findings?.length);
 });

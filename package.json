@@ -1,13 +1,15 @@
 {
-  "name": "@wal8y/ghosttrace",
-  "version": "3.1.0",
-  "description": "Production-grade behavioral defense for Node.js/Express with a built-in SOC dashboard.",
+  "name": "venom-soc",
+  "version": "2.0.0",
+  "description": "Venom sits in front of any HTTP backend, records request events, and gives you a SOC console.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Khaledghost/venom.git"
+  },
   "main": "index.js",
-  "types": "index.d.ts",
   "license": "MIT",
   "files": [
     "index.js",
-    "index.d.ts",
     "lib/",
     "middleware/",
     "services/",

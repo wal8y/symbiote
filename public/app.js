@@ -10,7 +10,7 @@ let timelineChart = null;
 let anomalyChart = null;
 let sseSource = null;
 
-// ── GhostTrace theme (dark / light) ───────────────────────────────────────
+// ── Venom theme (dark / light) ───────────────────────────────────────
 function getTheme() {
   return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 }
@@ -1051,8 +1051,8 @@ if (document.readyState === 'loading') {
       togglePlatformFormMode();
       const st = document.getElementById('platformDbStatus');
       if (st) st.textContent = data.connected
-        ? '● Connected (managed by GhostTrace)'
-        : '○ Not connected — GhostTrace will initialize the embedded SQLite database';
+        ? '● Connected (managed by Venom)'
+        : '○ Not connected — Venom will initialize the embedded SQLite database';
     } catch (_) {}
   }
 

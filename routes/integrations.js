@@ -4,33 +4,42 @@ const alertService = require('../services/alertService');
 const auditService = require('../services/auditService');
 const { assertUrl } = require('../utils/validate');
 
-const webhooks = new Map();
+const webhookService = require('../services/webhookService');
 
-router.get('/webhooks', (req, res) => {
-  res.json({
-    success: true,
-    data: [...webhooks.entries()].map(([id, w]) => ({ id, ...w, secret: undefined })),
-  });
+router.get('/webhooks', async (req, res, next) => {
+  try {
+    const data = await webhookService.list();
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
 });
 
-router.post('/webhooks', (req, res) => {
-  const { name, url, events = ['alert.created'] } = req.body;
-  if (!name || !url) return res.status(400).json({ success: false, error: 'name and url required' });
+router.post('/webhooks', async (req, res, next) => {
   try {
+    const { name, url, events = ['alert.created'] } = req.body;
+    if (!name || !url) return res.status(400).json({ success: false, error: 'name and url required' });
     assertUrl(url, 'Webhook URL');
+    const created = await webhookService.create({ name, url, events });
+    res.status(201).json({ success: true, data: created });
   } catch (err) {
-    return res.status(400).json({ success: false, error: err.message });
+    if (err.message && !err.statusCode) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+    next(err);
   }
-  const id = `wh-${Date.now()}`;
-  webhooks.set(id, { name, url, events, enabled: true, createdAt: new Date().toISOString() });
-  res.status(201).json({ success: true, data: { id, name, url, events } });
 });
 
 router.post('/ingest', async (req, res, next) => {
   try {
     const { title, severity, description, ip, metadata } = req.body;
     const alert = await alertService.createFromDetection({
-      activity: { ipAddress: ip, metadata, activityType: 'external_ingest' },
+      activity: {
+        ipAddress: ip,
+        metadata,
+        activityType: 'external_ingest',
+        service: req.body.service || 'external',
+        endpoint: req.body.path || '/ingest',
+        source: 'api',
+      },
       anomalies: [{ type: 'external_alert', severity: severity || 'medium' }],
       riskScore: severity === 'critical' ? 90 : 50,
       profileKey: ip || 'external',
