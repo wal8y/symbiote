@@ -9,7 +9,7 @@ The package name is `venom-soc`. The product name is Venom. This project was pre
 ## Install
 
 ```bash
-git clone https://github.com/Khaledghost/venom.git
+git clone https://github.com/wal8y/venom.git
 cd venom
 cp .env.example .env
 npm install

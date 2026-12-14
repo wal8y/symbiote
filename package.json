@@ -4,7 +4,7 @@
   "description": "Venom sits in front of any HTTP backend, records request events, and gives you a SOC console.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Khaledghost/venom.git"
+    "url": "git+https://github.com/wal8y/venom.git"
   },
   "main": "index.js",
   "license": "MIT",
