@@ -38,7 +38,7 @@ class GeoService extends EventEmitter {
         geo: [hit.lat, hit.lon],
       },
       server: this.getServerGeo(),
-      status: routeStatusClass(hit.statusCode),
+      status: hit.threat ? 'threat' : (hit.routeStatus || routeStatusClass(hit.statusCode)),
       statusCode: hit.statusCode,
       method: hit.method,
       url: hit.path,
@@ -75,8 +75,8 @@ class GeoService extends EventEmitter {
     if (this.isPrivateIp(normalized)) {
       return {
         ip: normalized,
-        lat: 51.5,
-        lon: -0.12,
+        lat: this._server.lat + 2.2,
+        lon: this._server.lon + 3.4,
         city: 'Local Network',
         country: 'LAN',
         region: 'private',
@@ -110,6 +110,13 @@ class GeoService extends EventEmitter {
       req.ip || req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.socket?.remoteAddress
     );
     const geo = this.lookup(ip);
+    const threat = Boolean(meta.threat);
+    if (threat && (geo.lat == null || geo.lon == null)) {
+      geo.lat = this._server.lat + 8;
+      geo.lon = this._server.lon - 42;
+      geo.city = geo.city || 'Unplaced';
+      geo.country = geo.country || '??';
+    }
     const event = {
       ...geo,
       method: meta.method || req.method,
@@ -117,7 +124,8 @@ class GeoService extends EventEmitter {
       statusCode: meta.statusCode,
       responseTime: meta.responseTime,
       ts: Date.now(),
-      routeStatus: routeStatusClass(meta.statusCode),
+      threat,
+      routeStatus: threat ? 'threat' : routeStatusClass(meta.statusCode),
     };
 
     if (geo.lat != null && geo.lon != null) {

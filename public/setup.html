@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Initial Setup | Venom SOFTWARE</title>
-  <link rel="icon" href="/assets/logo-dark.png" type="image/png">
+  <title>Initial Setup | Symbiote SOC</title>
+  <link rel="icon" href="/assets/favicon.png" type="image/png">
   <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="ghosttrace.css">
@@ -29,10 +29,20 @@
     .login-brand img { height: 72px; width: auto; margin-bottom: 16px; }
     .login-card {
       padding: 32px 28px;
-      border: 1px solid var(--border);
+      border: 0;
       background: var(--bg);
-      border-radius: var(--radius-md);
+      background-image: none;
+      border-radius: 0;
+      box-shadow: 0 0 0 1px var(--border);
     }
+    .setup-steps {
+      margin: 0 0 16px;
+      padding-left: 18px;
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .setup-steps .mono { color: var(--accent); }
     .login-header h1 {
       font-size: 14px;
       font-weight: 800;
@@ -40,10 +50,10 @@
       letter-spacing: 0.08em;
     }
     .login-header p {
-      font-size: 10px;
-      letter-spacing: 0.2em;
+      font-size: 12px;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: var(--text-dim);
+      color: var(--text-muted);
       margin-top: 6px;
     }
     .error-msg, .info-msg {
@@ -60,53 +70,48 @@
 </head>
 <body>
 
-  <button class="btn-sm theme-switch-login" type="button" id="themeBtn" title="Toggle theme">
+  <button class="btn-sm theme-switch-login icon-btn" type="button" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
     <i class="fas fa-adjust"></i>
   </button>
 
   <div class="login-container">
     <div class="login-brand">
-      <img src="/assets/logo-light.png" alt="Venom" class="brand-logo brand-logo--black">
-      <img src="/assets/logo-dark.png" alt="Venom" class="brand-logo brand-logo--white">
+      <img src="/assets/logo-light.png?v=symbiote" alt="Symbiote" class="brand-logo brand-logo--black">
+      <img src="/assets/logo-dark.png?v=symbiote" alt="Symbiote" class="brand-logo brand-logo--white">
       <div class="brand-wordmark" style="align-items:center">
-        <span class="brand-name" style="font-size:22px">Venom</span>
-        <span class="brand-sub">SOFTWARE</span>
+        <span class="brand-name" style="font-size:22px">Symbiote</span>
+        <span class="brand-sub">SOC</span>
       </div>
     </div>
 
     <div class="login-card">
       <div class="login-header" style="text-align:center;margin-bottom:24px">
-        <h1>First-Time Setup</h1>
-        <p>Create your administrator account</p>
+        <h1>+ symbiote setup +</h1>
+        <p>Email and a password. That is the whole install.</p>
       </div>
-      <div id="infoBox" class="info-msg">
-        No users exist yet. Set up the admin account for this installation (local or server).
-      </div>
+      <ol class="setup-steps">
+        <li>Point the app at <span class="mono">http://localhost:8080</span></li>
+        <li>Open Global Traffic</li>
+        <li>Press Fire threat</li>
+      </ol>
       <div id="errorBox" class="error-msg"></div>
       <form id="setupForm">
         <div class="form-group" style="margin-bottom:16px">
-          <label>Full name</label>
-          <input type="text" id="name" placeholder="Security Admin" autofocus>
-        </div>
-        <div class="form-group" style="margin-bottom:16px">
-          <label>Email</label>
-          <input type="email" id="email" required placeholder="admin@localhost">
-        </div>
-        <div class="form-group" style="margin-bottom:16px">
-          <label>Password</label>
-          <input type="password" id="password" required minlength="8" placeholder="Min. 8 characters">
+          <label for="email">Email</label>
+          <input type="email" id="email" required placeholder="admin@localhost" autofocus>
         </div>
         <div class="form-group" style="margin-bottom:24px">
-          <label>Confirm password</label>
-          <input type="password" id="confirmPassword" required minlength="8" placeholder="Repeat password">
+          <label for="password">Password</label>
+          <input type="password" id="password" required minlength="8" placeholder="At least 8 characters">
         </div>
-        <button type="submit" class="btn-primary" style="width:100%;justify-content:center;height:42px">
-          Create Admin &amp; Continue <i class="fas fa-arrow-right" style="font-size:11px"></i>
+        <button type="submit" class="btn-primary" style="width:100%;justify-content:center;min-height:44px">
+          Create admin
         </button>
       </form>
     </div>
   </div>
 
+  <script src="icons.js"></script>
   <script>
     const html = document.documentElement;
     html.setAttribute('data-theme', localStorage.getItem('theme_preset') || 'dark');
@@ -130,18 +135,12 @@
       errorBox.style.display = 'none';
 
       const password = document.getElementById('password').value;
-      if (password !== document.getElementById('confirmPassword').value) {
-        errorBox.textContent = 'Passwords do not match';
-        errorBox.style.display = 'block';
-        return;
-      }
 
       try {
         const res = await fetch('/api/auth/setup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            name: document.getElementById('name').value,
             email: document.getElementById('email').value,
             password,
           }),

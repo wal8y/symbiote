@@ -42,10 +42,13 @@ class GeoGlobe {
     this._points = [];
   }
 
-  addPoint({ lat, lon, ip, city, country, method, path, ts = Date.now() }) {
+  addPoint({ lat, lon, ip, city, country, method, path, ts = Date.now(), threat = false, statusCode = null, routeStatus = 'other' }) {
     if (lat == null || lon == null) return null;
     const point = {
       lat, lon, ip, city, country, method, path, ts,
+      threat: Boolean(threat),
+      statusCode,
+      status: threat ? 'threat' : routeStatus,
       id: `${ip}-${ts}`,
     };
     this._points.unshift(point);
@@ -66,6 +69,9 @@ class GeoGlobe {
         country: p.country,
         method: p.method,
         path: p.path,
+        threat: p.threat,
+        status: p.status,
+        statusCode: p.statusCode,
         ageMs: now - p.ts,
         ts: p.ts,
       })),
@@ -83,6 +89,9 @@ class GeoGlobe {
       country: p.country,
       method: p.method,
       path: p.path,
+      threat: p.threat,
+      status: p.status,
+      statusCode: p.statusCode,
       ts: p.ts,
     }));
   }

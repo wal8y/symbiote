@@ -91,7 +91,7 @@ router.get('/platform', (req, res) => {
     data: {
       ...platformDb.sanitizePublic(cfg),
       readOnly: true,
-      message: 'Platform database is managed by Venom (SQLite). External databases are monitored via Data Sources.',
+      message: 'Platform database is managed by Symbiote (SQLite). External databases are monitored via Data Sources.',
       connected: isDbReady(),
     },
   });
@@ -100,7 +100,7 @@ router.get('/platform', (req, res) => {
 router.post('/platform/test', async (req, res) => {
   res.status(400).json({
     success: false,
-    error: 'Platform database is managed by Venom (SQLite). Use Data Sources to test external connections.',
+    error: 'Platform database is managed by Symbiote (SQLite). Use Data Sources to test external connections.',
   });
 });
 

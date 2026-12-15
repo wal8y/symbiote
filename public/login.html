@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign In | Venom SOFTWARE</title>
-  <link rel="icon" href="/assets/logo-dark.png" type="image/png">
+  <title>Sign In | Symbiote SOC</title>
+  <link rel="icon" href="/assets/favicon.png" type="image/png">
   <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="ghosttrace.css">
@@ -29,9 +29,11 @@
     .login-brand img { height: 72px; width: auto; margin-bottom: 16px; }
     .login-card {
       padding: 32px 28px;
-      border: 1px solid var(--border);
+      border: 0;
       background: var(--bg);
-      border-radius: var(--radius-md);
+      background-image: none;
+      border-radius: 0;
+      box-shadow: 0 0 0 1px var(--border);
     }
     .login-header h1 {
       font-size: 14px;
@@ -40,10 +42,10 @@
       letter-spacing: 0.08em;
     }
     .login-header p {
-      font-size: 10px;
-      letter-spacing: 0.2em;
+      font-size: 12px;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: var(--text-dim);
+      color: var(--text-muted);
       margin-top: 6px;
     }
     .error-msg {
@@ -63,24 +65,24 @@
 </head>
 <body>
 
-  <button class="btn-sm theme-switch-login" type="button" id="themeBtn" title="Toggle theme">
+  <button class="btn-sm theme-switch-login icon-btn" type="button" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
     <i class="fas fa-adjust"></i>
   </button>
 
   <div class="login-container">
     <div class="login-brand">
-      <img src="/assets/logo-light.png" alt="Venom" class="brand-logo brand-logo--black">
-      <img src="/assets/logo-dark.png" alt="Venom" class="brand-logo brand-logo--white">
+      <img src="/assets/logo-light.png?v=symbiote" alt="Symbiote" class="brand-logo brand-logo--black">
+      <img src="/assets/logo-dark.png?v=symbiote" alt="Symbiote" class="brand-logo brand-logo--white">
       <div class="brand-wordmark" style="align-items:center">
-        <span class="brand-name" style="font-size:22px">Venom</span>
-        <span class="brand-sub">SOFTWARE</span>
+        <span class="brand-name" style="font-size:22px">Symbiote</span>
+        <span class="brand-sub">SOC</span>
       </div>
     </div>
 
     <div class="login-card">
       <div class="login-header" style="text-align:center;margin-bottom:24px">
         <h1>Sign In</h1>
-        <p>SOC · MDR Console</p>
+        <p>Security operations</p>
       </div>
       <div id="errorBox" class="error-msg"></div>
       <form id="loginForm">
@@ -99,6 +101,7 @@
     </div>
   </div>
 
+  <script src="icons.js"></script>
   <script>
     const html = document.documentElement;
     const saved = localStorage.getItem('theme_preset') || 'dark';

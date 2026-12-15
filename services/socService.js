@@ -1,3 +1,4 @@
+const { Op } = require('sequelize');
 const alertService = require('./alertService');
 const incidentService = require('./incidentService');
 const threatDetectionService = require('./threatDetectionService');
@@ -47,7 +48,7 @@ async function getCommandCenter() {
     const version = process.env.GHOSTTRACE_VERSION || '0.0.0';
 
     return {
-      platform: 'Venom',
+      platform: 'Symbiote',
       version,
       persistence: isDbReady() ? 'sqlite' : 'memory',
       kpis: {
@@ -67,11 +68,12 @@ async function getCommandCenter() {
       recentAlerts,
       mitreCoverage,
       anomalyBreakdown: detectionStats.globalStats?.anomalyBreakdown || {},
+      volume: await alertVolume(),
     };
   } catch (err) {
     console.warn('[SOC] Command center fallback:', err.message);
     return {
-      platform: 'Venom',
+      platform: 'Symbiote',
       version: '0.0.0',
       persistence: isDbReady() ? 'sqlite' : 'memory',
       kpis: {
@@ -91,8 +93,49 @@ async function getCommandCenter() {
       recentAlerts: [],
       mitreCoverage: {},
       anomalyBreakdown: {},
+      volume: [],
     };
   }
+}
+
+async function alertVolume() {
+  const hours = 24 * 7;
+  const start = new Date(Date.now() - (hours - 1) * 3600000);
+  start.setMinutes(0, 0, 0);
+  const grid = [];
+  for (let i = 0; i < hours; i += 1) {
+    const t = new Date(start.getTime() + i * 3600000);
+    grid.push({
+      t: t.toISOString(),
+      hour: t.getUTCHours(),
+      critical: 0,
+      high: 0,
+      medium: 0,
+      low: 0,
+      info: 0,
+    });
+  }
+  const index = new Map(grid.map((bucket, i) => [bucket.t.slice(0, 13), i]));
+  if (!isDbReady()) return grid;
+  try {
+    const rows = await Alert.findAll({
+      attributes: ['severity', 'detectedAt'],
+      where: { detectedAt: { [Op.gte]: start } },
+      raw: true,
+      limit: 8000,
+    });
+    rows.forEach((row) => {
+      const key = new Date(row.detectedAt).toISOString().slice(0, 13);
+      const bucket = grid[index.get(key)];
+      if (!bucket) return;
+      const sev = row.severity || 'info';
+      if (bucket[sev] === undefined) bucket.info += 1;
+      else bucket[sev] += 1;
+    });
+  } catch (err) {
+    console.warn('[SOC] alert volume:', err.message);
+  }
+  return grid;
 }
 
 function estimateMttd(alerts) {

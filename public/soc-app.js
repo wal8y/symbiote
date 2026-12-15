@@ -328,22 +328,111 @@ window.loadPolicies = async function loadPoliciesBackend() {
 };
 
 async function loadIntegrations() {
-  const box = document.getElementById('webhooksList');
+  const box = document.getElementById('integrationCatalog');
   if (!box) return;
   try {
-    const { data } = await api('/integrations/webhooks');
-    box.innerHTML = data.length ? data.map((w) => `
-      <div class="card" style="padding:12px;margin-bottom:8px"><strong>${esc(w.name)}</strong><br>
-      <code class="mono" style="font-size:11px">${esc(w.url)}</code></div>
-    `).join('') : '<p style="color:var(--text-dim);padding:12px">No webhooks registered</p>';
-  } catch (_) {}
+    const [catalogRes, hooksRes] = await Promise.all([
+      api('/integrations/catalog'),
+      api('/integrations/webhooks'),
+    ]);
+    const hooks = hooksRes.data || [];
+    const groups = new Map();
+    (catalogRes.data || []).forEach((item) => {
+      if (!groups.has(item.group)) groups.set(item.group, []);
+      groups.get(item.group).push(item);
+    });
+    box.innerHTML = [...groups.entries()].map(([group, items]) => `
+      <section class="int-group">
+        <h3>${esc(group)}</h3>
+        ${items.map((item) => integrationRow(item, hooks.filter((hook) => hook.kind === item.kind))).join('')}
+      </section>
+    `).join('');
+  } catch (e) {
+    box.innerHTML = `<p class="ops-empty">${esc(e.message)}</p>`;
+  }
 }
 
-document.getElementById('registerWhBtn')?.addEventListener('click', async () => {
-  const url = document.getElementById('whUrl')?.value;
-  if (!url) return;
-  await api('/integrations/webhooks', { method: 'POST', body: JSON.stringify({ name: 'SIEM Webhook', url }) });
-  loadIntegrations();
+function integrationRow(item, saved) {
+  const on = saved.length > 0;
+  const fields = (item.fields || []).map((field) => `
+    <label>${esc(field.label)}
+      <input data-config="${esc(field.key)}" autocomplete="off">
+    </label>
+  `).join('');
+  const urlField = item.enrich ? '' : `
+    <label>${esc(item.urlLabel || 'URL')}
+      <input data-field="url" placeholder="${esc(item.defaultUrl || 'https://')}" autocomplete="off">
+    </label>`;
+  const secretField = item.secret ? `
+    <label>${esc(item.secretLabel || 'Secret')}
+      <input data-field="secret" type="password" autocomplete="new-password" placeholder="${on ? 'Saved' : ''}">
+    </label>` : '';
+  const lookup = item.enrich ? `
+    <label>IP
+      <input data-field="ip" placeholder="203.0.113.10" autocomplete="off">
+    </label>
+    <button type="button" class="btn-sm" data-act="lookup" data-kind="${esc(item.kind)}">Check</button>
+    <p class="int-result" data-result="${esc(item.kind)}"></p>` : `
+    <button type="button" class="btn-sm btn-primary" data-act="save" data-kind="${esc(item.kind)}">Save</button>`;
+  const existing = saved.map((hook) => `
+    <div class="int-saved">
+      <span class="mono">${esc(hook.url || item.name)}</span>
+      <span>${hook.hasSecret ? 'key stored' : 'no key'}</span>
+      ${item.enrich ? '' : `<button type="button" class="btn-xs" data-act="test" data-id="${esc(hook.id)}">Test</button>`}
+      <button type="button" class="btn-xs" data-act="remove" data-id="${esc(hook.id)}">Remove</button>
+    </div>
+  `).join('');
+  return `
+    <article class="int-row" data-kind="${esc(item.kind)}">
+      <span class="int-code">${esc(item.code)}</span>
+      <div>
+        <strong>${esc(item.name)}</strong>
+        <span class="int-status">${on ? 'On' : 'Off'}</span>
+        <p>${esc(item.hint)}</p>
+        ${existing}
+      </div>
+      <form class="int-form">
+        ${urlField}
+        ${fields}
+        ${secretField}
+        ${lookup}
+      </form>
+    </article>`;
+}
+
+document.getElementById('integrationCatalog')?.addEventListener('submit', (event) => event.preventDefault());
+document.getElementById('integrationCatalog')?.addEventListener('click', async (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const row = button.closest('.int-row');
+  const act = button.dataset.act;
+  try {
+    if (act === 'save') {
+      const body = { kind: button.dataset.kind, config: {} };
+      row.querySelectorAll('[data-field]').forEach((input) => { body[input.dataset.field] = input.value.trim(); });
+      row.querySelectorAll('[data-config]').forEach((input) => { body.config[input.dataset.config] = input.value.trim(); });
+      await api('/integrations/webhooks', { method: 'POST', body: JSON.stringify(body) });
+      if (window.GT) window.GT.toast('Saved', 'success');
+      loadIntegrations();
+    } else if (act === 'test') {
+      await api(`/integrations/webhooks/${button.dataset.id}/test`, { method: 'POST', body: '{}' });
+      if (window.GT) window.GT.toast('Test sent', 'success');
+    } else if (act === 'remove') {
+      await api(`/integrations/webhooks/${button.dataset.id}`, { method: 'DELETE' });
+      loadIntegrations();
+    } else if (act === 'lookup') {
+      const ip = row.querySelector('[data-field="ip"]')?.value.trim();
+      const result = row.querySelector('[data-result]');
+      const { data } = await api('/integrations/enrich', { method: 'POST', body: JSON.stringify({ ip }) });
+      const mine = (data || []).find((item) => item.kind === button.dataset.kind);
+      if (!mine) result.textContent = 'Save a key first';
+      else if (mine.error) result.textContent = mine.error;
+      else if (mine.kind === 'virustotal') result.textContent = `${mine.malicious} malicious · ${mine.suspicious} suspicious · ${mine.harmless} harmless`;
+      else result.textContent = `confidence ${mine.confidence ?? '—'} · ${mine.reports ?? 0} reports${mine.country ? ' · ' + mine.country : ''}`;
+    }
+  } catch (e) {
+    if (window.GT) window.GT.toast(e.message, 'error');
+  }
 });
 
 async function loadAudit() {
@@ -455,5 +544,5 @@ document.addEventListener('DOMContentLoaded', () => {
   startSocSSE();
 });
 
-window.SOC = { loadAlerts, loadIncidents, loadCommandCenter, loadMitre, titles };
+window.SOC = { loadAlerts, loadIncidents, loadCommandCenter, loadMitre, loadIntegrations, titles };
 })();

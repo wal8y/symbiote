@@ -21,6 +21,7 @@ const behavioralTrackingRoutes = require('./routes/behavioralTracking');
 const loggerRoutes             = require('./routes/logger');
 const dataSourceRoutes         = require('./routes/datasources');
 const geoRoutes                = require('./routes/geo');
+const labRoutes                = require('./routes/lab');
 const dbConnector              = require('./core/dbConnector');
 const alertRoutes              = require('./routes/alerts');
 const incidentRoutes           = require('./routes/incidents');
@@ -123,7 +124,7 @@ app.use(createProtectionMiddleware({
     '/api/dna',
     '/api/behavior/track',
     '/login.html',
-    /^\/api\/(soc|alerts|incidents|hunt|policies|audit|threats|logger|sources|integrations|ai|geo)\//,
+    /^\/api\/(soc|alerts|incidents|hunt|policies|audit|threats|logger|sources|integrations|ai|geo|lab)\//,
     '/api/geo/stream',
     '/api/logger/logs/live',
     '/api/threats/feed',
@@ -158,6 +159,7 @@ app.use('/api/threats', authenticate, requireWriteRole(['admin', 'analyst']), wr
 app.use('/api/logger', authenticate, requireWriteRole(['admin', 'analyst']), wrapRouter(loggerRoutes));
 app.use('/api/sources', authenticate, requireRole('admin'), wrapRouter(dataSourceRoutes));
 app.use('/api/geo', authenticate, wrapRouter(geoRoutes));
+app.use('/api/lab', authenticate, requireRole('admin', 'analyst'), wrapRouter(labRoutes));
 
 // Static Dashboard (Order matters: public files first, then index protection)
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
@@ -204,7 +206,7 @@ app.get('/health', async (req, res) => {
   }
   res.status(healthy ? 200 : 503).json({
     status: healthy ? 'OK' : 'DEGRADED',
-    service: 'Venom',
+    service: 'Symbiote',
     version,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
@@ -284,7 +286,7 @@ async function start() {
 
   const server = app.listen(PORT, HOST, () => {
     const proxyPort = process.env.PROXY_PORT || '8080';
-    console.log(`\n  Venom`);
+    console.log(`\n  Symbiote SOC`);
     console.log(`  ─────────────────────────────────────`);
     console.log(`  🌐  Dashboard:   http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
     console.log(`  🔒  Mode:        ${NODE_ENV}`);

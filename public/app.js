@@ -24,12 +24,16 @@ function applyThemePreset(preset) {
 }
 
 function updateThemeToggleUi(theme) {
-  const iconClass = theme === 'light' ? 'fas fa-moon' : 'fas fa-sun';
+  const name = theme === 'light' ? 'moon' : 'sun';
   const title = theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
-  const topbarIcon = document.getElementById('topbarThemeIcon');
-  if (topbarIcon) topbarIcon.className = iconClass;
   const topbar = document.getElementById('topbarThemeBtn');
-  if (topbar) topbar.title = title;
+  if (topbar) {
+    topbar.title = title;
+    topbar.setAttribute('aria-label', title);
+  }
+  const topbarIcon = document.getElementById('topbarThemeIcon');
+  if (topbarIcon && window.VenomIcons) window.VenomIcons.apply(topbarIcon, name);
+  else if (topbarIcon) topbarIcon.className = `fas fa-${name}`;
 }
 
 function toggleTheme() {
@@ -92,10 +96,45 @@ function navigate(page) {
   else if (page === 'alerts' && window.SOC?.loadAlerts) window.SOC.loadAlerts();
   else if (page === 'incidents' && window.SOC?.loadIncidents) window.SOC.loadIncidents();
   else if (page === 'mitre' && window.SOC?.loadMitre) window.SOC.loadMitre();
+  else if (page === 'integrations' && window.SOC?.loadIntegrations) window.SOC.loadIntegrations();
   else if (page === 'ai-settings' && window.AI?.loadAiSettingsPage) window.AI.loadAiSettingsPage();
   else if (page === 'users') loadUsers();
   else if (page === 'globe') {
     window.Globe?.activate?.();
+  }
+}
+
+let firingThreat = false;
+
+async function fireThreat() {
+  if (firingThreat) return;
+  firingThreat = true;
+  const buttons = [document.getElementById('fireThreatBtn'), document.getElementById('fireThreatMapBtn')];
+  buttons.forEach((btn) => { if (btn) btn.disabled = true; });
+  const write = (text) => {
+    const lab = document.getElementById('labResult');
+    const map = document.getElementById('labMapResult');
+    if (lab) lab.textContent = text;
+    if (map) map.textContent = text;
+  };
+  write('firing');
+  try {
+    const res = await fetch('/api/lab/fire', { method: 'POST', credentials: 'include' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      write(data.error || 'fire failed');
+    } else {
+      const hit = data.data || {};
+      const place = [hit.city, hit.country].filter(Boolean).join(', ') || hit.ip;
+      write(`${place} · ${hit.severity || 'hit'} · risk ${hit.risk ?? 0}`);
+      navigate('globe');
+      loadCommandCenter().catch(() => {});
+    }
+  } catch {
+    write('request failed');
+  } finally {
+    firingThreat = false;
+    buttons.forEach((btn) => { if (btn) btn.disabled = false; });
   }
 }
 
@@ -106,6 +145,8 @@ function bindStaticControls() {
   document.getElementById('menuToggle')?.addEventListener('click', () => {
     document.getElementById('sidebar')?.classList.toggle('open');
   });
+  document.getElementById('fireThreatBtn')?.addEventListener('click', fireThreat);
+  document.getElementById('fireThreatMapBtn')?.addEventListener('click', fireThreat);
   document.getElementById('refreshBtn')?.addEventListener('click', () => {
     if (currentPage === 'dashboard') loadDashboard();
     else if (currentPage === 'threats') loadThreats();
@@ -137,6 +178,7 @@ function updateKPIs(data) {
   setText('kpiThreats', fmt(data.globalStats?.totalThreats));
   setText('kpiCritical', fmt(data.criticalProfiles));
   setText('kpiRequests', fmt(data.globalStats?.totalRequests));
+  if (data.openAlerts != null) setText('kpiOpen', fmt(data.openAlerts));
   setText('threatBadge', data.globalStats?.totalThreats || 0);
 }
 
@@ -155,21 +197,20 @@ function updateTimeline(data) {
     ['labels','critical','high','medium'].forEach(k => timelineData[k].shift());
   }
   if (timelineChart) timelineChart.update('none');
+  drawSpark(timelineData.critical);
+  const total = timelineData.critical.reduce((s, n) => s + n, 0)
+    + timelineData.high.reduce((s, n) => s + n, 0)
+    + timelineData.medium.reduce((s, n) => s + n, 0);
+  setText('sevTotal', total ? String(total) : '');
 
-  // Anomaly breakdown
-  if (anomalyChart && data.globalStats?.anomalyBreakdown) {
-    const bd = data.globalStats.anomalyBreakdown;
-    anomalyChart.data.labels = Object.keys(bd).map(k => k.replace(/_/g,' '));
-    anomalyChart.data.datasets[0].data = Object.values(bd);
-    anomalyChart.update('none');
-  }
+  if (data.globalStats?.anomalyBreakdown) renderAnomalyBars(data.globalStats.anomalyBreakdown);
 }
 
 // ── Dashboard / Command Center ────────────────────────────────────────────
 async function loadClientTelemetry() {
   const dnaEl = document.getElementById('dnaDisplay');
   if (dnaEl && !dnaEl.dataset.loaded) {
-    dnaEl.innerHTML = '<div class="empty-state" style="padding:20px"><i class="fas fa-spinner fa-spin"></i><p>Computing client DNA fingerprint...</p></div>';
+    dnaEl.innerHTML = '<div class="empty-state" style="padding:20px"><p>Reading this browser</p></div>';
   }
   await loadDNA();
   if (dnaEl) dnaEl.dataset.loaded = '1';
@@ -184,7 +225,7 @@ async function loadCommandCenter() {
   const dash = document.getElementById('page-dashboard');
   if (dash) {
     const loading = dash.querySelector('#recentThreats');
-    if (loading) loading.innerHTML = '<div class="empty-state" style="padding:10px"><i class="fas fa-spinner fa-spin"></i> Loading command center...</div>';
+    if (loading) loading.innerHTML = '<div class="empty-state" style="padding:10px"><p>Loading alerts</p></div>';
   }
 
   try {
@@ -196,6 +237,7 @@ async function loadCommandCenter() {
     const k = data.kpis || {};
     const det = data.detectionStats || {};
 
+    setText('kpiOpen', fmt(k.openAlerts));
     setText('kpiProfiles', fmt(k.activeProfiles ?? det.totalProfiles));
     setText('kpiThreats', fmt(k.totalThreats ?? det.globalStats?.totalThreats));
     setText('kpiCritical', fmt(k.criticalProfiles ?? det.criticalProfiles));
@@ -211,12 +253,8 @@ async function loadCommandCenter() {
       updateTimeline(det);
     }
 
-    if (data.anomalyBreakdown && anomalyChart) {
-      const bd = data.anomalyBreakdown;
-      anomalyChart.data.labels = Object.keys(bd).map((key) => key.replace(/_/g, ' '));
-      anomalyChart.data.datasets[0].data = Object.values(bd);
-      anomalyChart.update('none');
-    }
+    renderAnomalyBars(data.anomalyBreakdown);
+    renderHeat(data.volume);
 
     updateSidebarStatus(true);
   } catch (e) {
@@ -247,7 +285,7 @@ function renderDashboardAlerts(alerts) {
   const el = document.getElementById('recentThreats');
   if (!el) return;
   if (!alerts.length) {
-    el.innerHTML = '<div class="empty-state" style="padding:10px"><p>No alerts yet — use AI Triage or wait for detections</p></div>';
+    el.innerHTML = '<div class="empty-state" style="padding:10px"><p>No alerts yet</p></div>';
     return;
   }
   el.innerHTML = alerts.slice(0, 8).map((a) => {
@@ -556,38 +594,105 @@ document.getElementById('clearSuspiciousBtn')?.addEventListener('click', async (
 });
 
 // ── Charts ────────────────────────────────────────────────────────────────
+function cssColor(name, fallback) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+function renderAnomalyBars(bd) {
+  const el = document.getElementById('anomalyBars');
+  if (!el) return;
+  const entries = Object.entries(bd || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  if (!entries.length) {
+    el.innerHTML = '<p class="ops-empty">No anomalies recorded</p>';
+    return;
+  }
+  const max = Math.max(...entries.map(([, n]) => n), 1);
+  el.innerHTML = entries.map(([name, count]) => `
+    <div class="sev-row">
+      <span>${String(name).replace(/_/g, ' ').replace(/[&<>]/g, '')}</span>
+      <span class="sev-track"><i style="width:${Math.round((count / max) * 100)}%"></i></span>
+      <span class="mono">${count}</span>
+    </div>
+  `).join('');
+}
+
+function renderHeat(hours) {
+  const el = document.getElementById('volumeHeat');
+  if (!el) return;
+  const list = Array.isArray(hours) ? hours : [];
+  if (!list.length) {
+    el.innerHTML = '<p class="ops-empty">No alert history</p>';
+    return;
+  }
+  const days = new Map();
+  list.forEach((bucket) => {
+    const day = String(bucket.t || '').slice(0, 10);
+    if (!day) return;
+    if (!days.has(day)) days.set(day, { counts: Array(24).fill(0), critical: Array(24).fill(false) });
+    const row = days.get(day);
+    const hour = Number(bucket.hour);
+    if (hour < 0 || hour > 23) return;
+    const total = (bucket.critical || 0) + (bucket.high || 0) + (bucket.medium || 0) + (bucket.low || 0) + (bucket.info || 0);
+    row.counts[hour] += total;
+    if (bucket.critical) row.critical[hour] = true;
+  });
+  let max = 1;
+  days.forEach((row) => row.counts.forEach((n) => { if (n > max) max = n; }));
+  const hourMarks = Array.from({ length: 24 }, (_, hour) => (hour % 6 === 0 ? String(hour).padStart(2, '0') : ''));
+  const body = [...days.entries()].map(([day, row]) => {
+    const cells = row.counts.map((count, hour) => {
+      const weight = count ? Math.max(0.18, count / max) : 0;
+      const crit = row.critical[hour] ? ' heat-crit' : '';
+      const title = count ? `${day} ${String(hour).padStart(2, '0')}:00 UTC · ${count}` : `${day} ${String(hour).padStart(2, '0')}:00 UTC`;
+      return `<i class="heat-cell${crit}" style="--w:${weight}" title="${title}"></i>`;
+    }).join('');
+    return `<div class="heat-row"><span class="mono">${day.slice(5)}</span>${cells}</div>`;
+  }).join('');
+  el.innerHTML = `<div class="heat-row heat-hours"><span></span>${hourMarks.map((mark) => `<span>${mark}</span>`).join('')}</div>${body}`;
+}
+
+function drawSpark(series) {
+  const svg = document.getElementById('sevSpark');
+  if (!svg) return;
+  const values = series.length ? series : [0];
+  const max = Math.max(...values, 1);
+  const step = values.length > 1 ? 120 / (values.length - 1) : 120;
+  const points = values.map((n, i) => `${(i * step).toFixed(1)},${(26 - (n / max) * 22).toFixed(1)}`).join(' ');
+  svg.innerHTML = `<polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
+}
+
 function initCharts() {
-  const tlCtx = document.getElementById('timelineChart').getContext('2d');
-  timelineChart = new Chart(tlCtx, {
-    type:'line',
+  const canvas = document.getElementById('timelineChart');
+  if (!canvas || !window.Chart) return;
+  const muted = cssColor('--text-dim', '#94a3b8');
+  const grid = cssColor('--border', '#334155');
+  timelineChart = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
     data: {
       labels: timelineData.labels,
       datasets: [
-        { label:'Critical', data:timelineData.critical, borderColor:'#ef4444', backgroundColor:'rgba(239,68,68,.1)', tension:.4, fill:true, pointRadius:3 },
-        { label:'High',     data:timelineData.high,     borderColor:'#f97316', backgroundColor:'rgba(249,115,22,.08)', tension:.4, fill:true, pointRadius:3 },
-        { label:'Medium',   data:timelineData.medium,   borderColor:'#f59e0b', backgroundColor:'rgba(245,158,11,.06)', tension:.4, fill:true, pointRadius:3 },
-      ]
+        { label: 'Critical', data: timelineData.critical, backgroundColor: cssColor('--red', '#f87171'), stack: 'sev', borderWidth: 0 },
+        { label: 'High', data: timelineData.high, backgroundColor: cssColor('--orange', '#fb923c'), stack: 'sev', borderWidth: 0 },
+        { label: 'Medium', data: timelineData.medium, backgroundColor: cssColor('--yellow', '#fbbf24'), stack: 'sev', borderWidth: 0 },
+      ],
     },
     options: {
-      responsive:true, maintainAspectRatio:false, animation:false,
-      plugins:{ legend:{ display:false } },
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { color: muted, boxWidth: 8, boxHeight: 8, font: { size: 11 }, padding: 12 } },
+        tooltip: { mode: 'index', intersect: false },
+      },
       scales: {
-        x:{ grid:{ color:'rgba(255,255,255,.04)' }, ticks:{ color:'#64748b', font:{ size:10 }, maxTicksLimit:8 } },
-        y:{ grid:{ color:'rgba(255,255,255,.04)' }, ticks:{ color:'#64748b', font:{ size:10 }, precision:0 }, beginAtZero:true }
-      }
-    }
+        x: { stacked: true, grid: { display: false }, ticks: { color: muted, font: { size: 10 }, maxTicksLimit: 8 } },
+        y: { stacked: true, beginAtZero: true, grid: { color: grid }, ticks: { color: muted, font: { size: 10 }, precision: 0 } },
+      },
+    },
   });
-
-  const acCtx = document.getElementById('anomalyChart').getContext('2d');
-  anomalyChart = new Chart(acCtx, {
-    type:'doughnut',
-    data: { labels:[], datasets:[{ data:[], backgroundColor:['#ef4444','#f97316','#f59e0b','#3b82f6','#8b5cf6','#10b981','#06b6d4'], borderWidth:0, hoverOffset:6 }] },
-    options: {
-      responsive:true, maintainAspectRatio:false, animation:false,
-      plugins:{ legend:{ position:'right', labels:{ color:'#94a3b8', font:{ size:11 }, padding:10, boxWidth:12 } } },
-      cutout:'65%',
-    }
-  });
+  renderAnomalyBars({});
+  renderHeat([]);
 }
 
 // ── Sidebar status ─────────────────────────────────────────────────────────
@@ -782,6 +887,7 @@ async function bootApp() {
   });
 
   try { initCharts(); } catch (e) { console.warn('Charts init:', e.message); }
+  window.Globe?.start?.();
   startSSE();
   checkAIStatus();
   await loadDashboard();
@@ -1047,12 +1153,12 @@ if (document.readyState === 'loading') {
       document.getElementById('pf-host').value = data.dialect === 'sqlite' ? 'local' : (data.host || '');
       document.getElementById('pf-port').value = data.dialect === 'sqlite' ? '' : (data.port || '');
       document.getElementById('pf-database').value = data.storage || data.database || '';
-      document.getElementById('pf-username').value = data.username || 'ghosttrace';
+      document.getElementById('pf-username').value = data.username || 'venom';
       togglePlatformFormMode();
       const st = document.getElementById('platformDbStatus');
       if (st) st.textContent = data.connected
-        ? '● Connected (managed by Venom)'
-        : '○ Not connected — Venom will initialize the embedded SQLite database';
+        ? '● Connected (managed by Symbiote)'
+        : '○ Not connected — Symbiote will initialize the embedded SQLite database';
     } catch (_) {}
   }
 

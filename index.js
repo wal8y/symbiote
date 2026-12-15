@@ -5,7 +5,7 @@
  *   await venom.init();
  *   app.use('/api', venom.secure({ path: '/api', app }));
  *
- * @see https://github.com/wal8y/venom
+ * @see https://github.com/wal8y/symbiote
  */
 
 const venom = {

@@ -1,16 +1,16 @@
-![Venom](public/assets/logo-light.png)
+![Symbiote SOC](public/assets/logo-light.png)
 
-# Venom
+# Symbiote SOC
 
-Venom is an open-source SOC console for any HTTP backend. It sits in front of a service, or accepts a request event from one, then stores that event, raises alerts, and lets you suppress false positives.
+Symbiote is an open-source SOC console for any HTTP backend. It sits in front of a service, or accepts a request event from one, then stores that event, raises alerts, and lets you suppress false positives.
 
-The package name is `venom-soc`. The product name is Venom. This project was previously called GhostTrace.
+The package name is `venom-soc`. The product name is Symbiote SOC. This project was previously called Venom, and before that GhostTrace.
 
 ## Install
 
 ```bash
-git clone https://github.com/wal8y/venom.git
-cd venom
+git clone https://github.com/wal8y/symbiote.git
+cd symbiote
 cp .env.example .env
 npm install
 npm start

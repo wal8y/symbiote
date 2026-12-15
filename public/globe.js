@@ -15,8 +15,9 @@
   let sse = null;
   let mapReady = false;
   const pendingVisitors = [];
-  let serverGeo = { lat: 51.5074, lon: -0.1278, label: 'Venom' };
+  let serverGeo = { lat: 51.5074, lon: -0.1278, label: 'Symbiote' };
   const countryCounts = new Map();
+  const seenVisitors = new Set();
 
   async function loadCountries() {
     if (countriesTopo) return countriesTopo;
@@ -73,23 +74,46 @@
 
     map.gMarkers.selectAll('.rtwv-server').remove();
     const g = map.gMarkers.append('g').attr('class', 'rtwv-server').attr('transform', `translate(${x},${y})`);
-    g.append('circle').attr('r', 6).attr('class', 'rtwv-server-ring');
-    g.append('circle').attr('r', 3).attr('class', 'rtwv-server-core');
-    g.append('text').attr('y', -10).attr('text-anchor', 'middle').attr('class', 'rtwv-server-label')
-      .text(serverGeo.label || 'Server');
+    g.append('rect').attr('x', -8).attr('y', -8).attr('width', 16).attr('height', 16).attr('class', 'rtwv-server-ring');
+    g.append('rect').attr('x', -3).attr('y', -3).attr('width', 6).attr('height', 6).attr('class', 'rtwv-server-core');
+    g.append('text').attr('y', -12).attr('text-anchor', 'middle').attr('class', 'rtwv-server-label')
+      .text(serverGeo.label || 'SYMBIOTE');
   }
 
   function flashVisitor(map, lat, lon, statusClass) {
     const [x, y] = map.projection([lon, lat]);
     if (x == null || y == null) return;
 
-    map.gMarkers.append('circle')
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const mark = map.gMarkers.append('rect')
       .attr('class', `rtwv-visitor-flash rtwv-flash-${statusClass}`)
-      .attr('cx', x)
-      .attr('cy', y)
-      .attr('r', 0)
-      .transition().duration(400).attr('r', 5)
-      .transition().duration(1600).attr('r', 0).remove();
+      .attr('x', x - 2)
+      .attr('y', y - 2)
+      .attr('width', 4)
+      .attr('height', 4);
+    if (reduce) {
+      mark.transition().duration(0).remove();
+      return;
+    }
+    mark.transition().duration(280)
+      .attr('x', x - 6).attr('y', y - 6).attr('width', 12).attr('height', 12)
+      .transition().duration(1200)
+      .attr('x', x).attr('y', y).attr('width', 0).attr('height', 0)
+      .remove();
+  }
+
+  function pinVisitor(map, lat, lon, statusClass) {
+    const [x, y] = map.projection([lon, lat]);
+    if (x == null || y == null) return;
+    const pin = map.gMarkers.append('rect')
+      .attr('class', `rtwv-pin rtwv-pin-${statusClass}`)
+      .attr('x', x - 3)
+      .attr('y', y - 3)
+      .attr('width', 6)
+      .attr('height', 6);
+    map.pins = map.pins || [];
+    map.pins.push(pin);
+    while (map.pins.length > 80) map.pins.shift().remove();
   }
 
   function addRoute(map, data) {
@@ -104,6 +128,7 @@
     const statusClass = data.status || 'other';
 
     flashVisitor(map, vLat, vLon, statusClass);
+    pinVisitor(map, vLat, vLon, statusClass);
 
     const route = map.gRoutes.append('path')
       .datum({
@@ -117,20 +142,24 @@
     if (!node) return;
 
     const len = node.getTotalLength();
-    route
-      .attr('stroke-dasharray', `${len} ${len}`)
-      .attr('stroke-dashoffset', len)
-      .transition()
-      .duration(1000)
-      .ease(d3.easeLinear)
-      .attr('stroke-dashoffset', 0);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduce) {
+      route
+        .attr('stroke-dasharray', `${len} ${len}`)
+        .attr('stroke-dashoffset', len)
+        .transition()
+        .duration(1000)
+        .ease(d3.easeLinear)
+        .attr('stroke-dashoffset', 0);
+    }
 
     const key = map.routes.length;
     map.routes[key] = route;
+    const hold = statusClass === 'threat' ? 8000 : 2500;
     setTimeout(() => {
-      route.transition().duration(5000).style('opacity', 0).remove();
+      route.transition().duration(reduce ? 0 : 4000).style('opacity', 0).remove();
       map.routes[key] = null;
-    }, 2000);
+    }, hold);
   }
 
   function esc(s) {
@@ -165,7 +194,30 @@
       .join('');
   }
 
+  function frameToVisitor(point) {
+    return {
+      visitor: {
+        ip: point.ip,
+        city: point.city,
+        country: point.country,
+        geo: [point.lat, point.lon],
+      },
+      server: serverGeo,
+      status: point.threat ? 'threat' : (point.status || 'other'),
+      statusCode: point.threat ? 'THREAT' : point.statusCode,
+      method: point.method,
+      url: point.path,
+      ts: point.ts,
+    };
+  }
+
   function onVisitor(data) {
+    const key = `${data.visitor?.ip || ''}|${data.ts || ''}|${data.url || ''}|${data.status || ''}`;
+    if (data.ts && seenVisitors.has(key)) return;
+    if (data.ts) {
+      seenVisitors.add(key);
+      if (seenVisitors.size > 400) seenVisitors.delete(seenVisitors.values().next().value);
+    }
     if (!mapReady || !mainMap) {
       pendingVisitors.push(data);
       if (pendingVisitors.length > 200) pendingVisitors.shift();
@@ -214,10 +266,13 @@
             serverGeo = d.data.server;
             drawServerMarker(mainMap);
           }
+          const points = Array.isArray(d.data?.points) ? d.data.points.slice().reverse() : [];
+          points.forEach((point) => onVisitor(frameToVisitor(point)));
         })
-        .catch(() => {});
-
-      pendingVisitors.splice(0).forEach(onVisitor);
+        .catch(() => {})
+        .then(() => {
+          pendingVisitors.splice(0).forEach(onVisitor);
+        });
     }
 
     requestAnimationFrame(() => {
