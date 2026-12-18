@@ -1,8 +1,3 @@
-/**
- * Built-in Plugin: Sensitive Endpoint Guard
- * Flags access to admin, debug, or sensitive routes.
- */
-
 const SENSITIVE_PATTERNS = [
   { re: /\/(admin|administrator|wp-admin|manage|superuser)/i, label: 'admin_access', severity: 'high' },
   { re: /\/(debug|trace|env|config|settings\.json|\.env)/i,   label: 'debug_access',  severity: 'high' },

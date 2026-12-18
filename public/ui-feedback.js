@@ -1,6 +1,3 @@
-/**
- * Global toast notifications and API error surfacing.
- */
 (() => {
   'use strict';
 

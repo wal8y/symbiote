@@ -1,0 +1,168 @@
+.g-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: auto auto;
+  gap: 16px;
+}
+.g-stage-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.g-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.g-head-actions { display: flex; align-items: center; gap: 10px; }
+#labMapResult:empty { display: none; }
+
+.g-stage {
+  position: relative;
+  flex: 1;
+  height: min(64vh, 640px);
+  min-height: 380px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, rgba(91, 33, 182, .22), transparent 62%);
+}
+.g-canvas, .g-canvas canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+.g-canvas canvas:active { cursor: grabbing; }
+.g-fail { display: grid; place-items: center; height: 100%; color: var(--text-dim, #9ca3af); }
+
+.g-tip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+  min-width: 200px;
+  max-width: 280px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(12, 6, 24, .94);
+  border: 1px solid rgba(168, 85, 247, .45);
+  color: #f3e8ff;
+  font-size: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .45);
+}
+
+.g-banner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  width: min(520px, 90%);
+  padding: 18px 20px;
+  border-radius: 10px;
+  background: rgba(12, 6, 24, .92);
+  border: 1px solid rgba(168, 85, 247, .5);
+  color: #e9d5ff;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.g-banner b { display: block; font-size: 14px; color: #f3e8ff; }
+.g-banner span { font-family: var(--font-mono, monospace); font-size: 11px; opacity: .7; }
+.g-banner p { margin: 8px 0 0; }
+.g-banner code { font-size: 11px; word-break: break-all; background: rgba(168, 85, 247, .15); padding: 1px 5px; border-radius: 4px; }
+
+.g-home {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 2;
+  font-size: 11px;
+  font-family: var(--font-mono, monospace);
+  color: var(--text-dim, #a78bfa);
+}
+.g-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #c084fc;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+
+.g-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; }
+.g-stat { display: flex; align-items: center; gap: 6px; }
+.g-stat i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.g-stat b { font-family: var(--font-mono, monospace); }
+.g-stat span { color: var(--text-dim, #9ca3af); }
+
+.g-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.g-panel { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.g-panel .theme-panel-title { margin: 0; font-size: 11px; }
+.g-toggle {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  align-items: center;
+  font-size: 13px;
+  cursor: pointer;
+}
+.g-toggle input { margin-top: 1px; }
+.g-toggle small { grid-column: 2; color: var(--text-dim, #9ca3af); font-size: 11px; }
+.g-allow-label { font-size: 11px; color: var(--text-dim, #9ca3af); }
+.g-panel textarea, .g-panel input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, .25);
+  border: 1px solid var(--border, rgba(168, 85, 247, .25));
+  border-radius: 6px;
+  color: inherit;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.g-row { display: flex; align-items: center; gap: 10px; }
+.g-row-between { justify-content: space-between; }
+.g-row input[type="text"] { flex: 1; }
+.g-dim { color: var(--text-dim, #9ca3af); font-size: 11px; }
+.g-block { color: #f87171; }
+
+.g-lookup-out { font-size: 12px; min-height: 40px; }
+.g-card { display: flex; flex-direction: column; gap: 3px; }
+.g-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.g-card code { font-size: 12px; background: none; }
+
+.g-kv { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; padding: 2px 0; }
+.g-kv span { color: var(--text-dim, #9ca3af); }
+.g-kv b { font-family: var(--font-mono, monospace); font-weight: 500; text-align: right; }
+.g-attr { font-size: 10px; color: var(--text-dim, #9ca3af); margin: 6px 0 0; line-height: 1.4; }
+
+.g-verdict {
+  font-size: 10px;
+  font-family: var(--font-mono, monospace);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+}
+.g-v-residential { color: #c084fc; }
+.g-v-datacenter { color: #f59e0b; }
+.g-v-tor { color: #ef4444; }
+.g-v-listed { color: #f43f5e; }
+.g-v-unknown, .g-v-private { color: #94a3b8; }
+
+.g-feed-card { grid-column: 1 / -1; padding: 16px; }
+.g-feed-card .theme-panel-title { font-size: 11px; margin-bottom: 8px; }
+.g-feed-scroll { max-height: 320px; overflow: auto; }
+.g-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.g-table th { text-align: left; font-weight: 500; color: var(--text-dim, #9ca3af); padding: 6px 8px; position: sticky; top: 0; background: var(--card-bg, #0f0a1a); }
+.g-table td { padding: 6px 8px; border-top: 1px solid var(--border, rgba(168, 85, 247, .12)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+.g-table tbody tr { cursor: pointer; }
+.g-table tbody tr:hover { background: rgba(168, 85, 247, .08); }
+.g-table tr.is-blocked td:first-child { box-shadow: inset 2px 0 0 #ef4444; }
+.g-table code { background: none; font-size: 12px; }
+.g-empty { text-align: center; color: var(--text-dim, #9ca3af); padding: 18px !important; cursor: default; }
+
+[data-theme="light"] .g-stage { background: radial-gradient(ellipse at 50% 45%, rgba(157, 92, 230, .14), transparent 62%); }
+[data-theme="light"] .g-tip,
+[data-theme="light"] .g-banner { background: rgba(255, 255, 255, .96); color: #3b0764; border-color: rgba(126, 34, 206, .4); }
+[data-theme="light"] .g-banner b { color: #3b0764; }
+[data-theme="light"] .g-link { color: #7e22ce; }
+[data-theme="light"] .g-panel textarea,
+[data-theme="light"] .g-panel input[type="text"] { background: #fff; }
+[data-theme="light"] .g-table th { background: var(--card-bg, #fff); }
+[data-theme="light"] .g-v-residential { color: #7e22ce; }
+[data-theme="light"] .g-v-datacenter { color: #b45309; }
+
+@media (max-width: 1100px) {
+  .g-layout { grid-template-columns: 1fr; }
+}

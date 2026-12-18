@@ -1,8 +1,3 @@
-/**
- * Built-in Plugin: User-Agent Anomaly Detector
- * Flags suspicious or headless browser user agents.
- */
-
 module.exports = {
   name: 'ua-anomaly',
   version: '1.0.0',
@@ -14,7 +9,6 @@ module.exports = {
 
     const signals = [];
 
-    // Headless browsers
     if (/headlesschrome|phantomjs|puppeteer|playwright|selenium|webdriver/i.test(ua)) {
       signals.push({
         type: 'headless_browser',
@@ -25,7 +19,6 @@ module.exports = {
       });
     }
 
-    // Known scanner user agents
     if (/sqlmap|nikto|nmap|masscan|nuclei|dirbuster|burpsuite|nessus|openvas|acunetix/i.test(ua)) {
       signals.push({
         type: 'security_scanner',
@@ -36,7 +29,6 @@ module.exports = {
       });
     }
 
-    // Empty or very short user agents
     if (ua.length < 10) {
       signals.push({
         type: 'missing_ua',

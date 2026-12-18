@@ -1,28 +1,3 @@
-/**
- * Protection Middleware — AI-powered security layer for any Express/Node backend.
- *
- * QUICK START (drop into any Express app):
- *
- *   const createProtectionMiddleware = require('./middleware/protection');
- *   app.use(createProtectionMiddleware());
- *
- * ADVANCED (full configuration):
- *
- *   app.use(createProtectionMiddleware({
- *     enableAnalysis:       true,           // Run behavioral anomaly detection
- *     blockOnThreat:        true,           // Block requests above threshold
- *     riskBlockThreshold:   70,             // 0-100 risk score to block
- *     rateLimitPerWindow:   120,            // Max requests per window
- *     rateLimitWindowMs:    60000,          // Rate limit window (ms)
- *     explainOnBlock:       true,           // Include AI explanation in block response
- *     passthrough:          false,          // If true, never block (analysis only mode)
- *     identifyUser: (req) => ({ userId, accountId }),
- *     mapActivity:  (req) => ({ activityType, ... }),
- *     onThreat:     async (req, res, analysis) => { ... },   // custom threat handler
- *     allowlist:    ['/health', /^\/public\//],              // paths to skip
- *   }));
- */
-
 const threatDetectionService = require('../services/threatDetectionService');
 const { generateClientDNA, generateClientDNAObject } = require('../utils/dna');
 const RequestLogger = require('./requestLogger');
@@ -68,7 +43,6 @@ module.exports = function createProtectionMiddleware(options = {}) {
     const startTime = Date.now();
     
     try {
-      // ── DNA Fingerprint ──────────────────────────────────────────────────
       const dna = generateClientDNA(req);
       const dnaObj = generateClientDNAObject(req);
       req.clientDNA = dna;
@@ -86,13 +60,11 @@ module.exports = function createProtectionMiddleware(options = {}) {
         || pathStr === '/' || pathStr.endsWith('.html') || pathStr.endsWith('.css') || pathStr.endsWith('.js');
       const skipBlockForAnalyst = !!(req.cookies?.auth_token && isAnalystRoute);
 
-      // ─── Allowlist check ───────────────────────────────────────────────────
       const isAllowed = combinedAllowlist.some(p =>
         typeof p === 'string' ? pathStr.startsWith(p) : p.test(pathStr)
       );
       if (isAllowed) return next();
 
-      // ── Rate Limiting ────────────────────────────────────────────────────
       const ip = extractIp(req);
       if (rateLimitEnabled) {
         const rlKey = `${dna}|${ip}`;
@@ -108,7 +80,6 @@ module.exports = function createProtectionMiddleware(options = {}) {
           res.setHeader('Retry-After', retryAfter);
           res.setHeader('X-Blocked-By', 'BehavioralDNA-RateLimit');
           
-          // Log the blocked request
           const blockedAnalysis = { 
             blocked: true, 
             riskScore: 100, 
@@ -184,7 +155,6 @@ module.exports = function createProtectionMiddleware(options = {}) {
         });
       }
 
-      // ── Behavioral Analysis ──────────────────────────────────────────────
       let analysis = null;
       if (enableAnalysis && activity) {
         try {
@@ -195,7 +165,6 @@ module.exports = function createProtectionMiddleware(options = {}) {
             analysis.ids = idsResult;
           }
 
-          // Capture response status for logging
           const originalSend = res.send;
           const originalJson = res.json;
           
@@ -213,7 +182,6 @@ module.exports = function createProtectionMiddleware(options = {}) {
             return result;
           };
 
-          // ── Blocking logic ─────────────────────────────────────────────
           if (!passthrough && !skipBlockForAnalyst && blockOnThreat && analysis) {
             const shouldBlock =
               analysis.isThreat &&
@@ -228,11 +196,9 @@ module.exports = function createProtectionMiddleware(options = {}) {
               threatDetectionService._engine && (threatDetectionService.getAllStats().totalBlocked =
                 (threatDetectionService.getAllStats().totalBlocked || 0) + 1);
 
-              // Mark as blocked in log
               analysis.blocked = true;
               routeLogger.logRequest(req, res, analysis);
 
-              // Custom threat handler takes priority
               if (typeof onThreat === 'function') {
                 return onThreat(req, res, analysis);
               }
@@ -254,17 +220,14 @@ module.exports = function createProtectionMiddleware(options = {}) {
             }
           }
         } catch (err) {
-          // Never fail the upstream request due to analysis errors
           const errorAnalysis = { error: true, message: err.message, riskScore: 0, threatLevel: 'none' };
           req.protectionAnalysis = errorAnalysis;
           routeLogger.logRequest(req, res, errorAnalysis);
         }
       } else {
-        // Log even without analysis
         const basicAnalysis = { riskScore: 0, threatLevel: 'none', blocked: false };
         if (idsResult?.flagged) basicAnalysis.ids = idsResult;
         
-        // Capture response for logging
         const originalSend = res.send;
         const originalJson = res.json;
         
@@ -292,8 +255,6 @@ module.exports = function createProtectionMiddleware(options = {}) {
     }
   };
 };
-
-// ─── Default helpers ──────────────────────────────────────────────────────────
 
 function defaultIdentifyUser(req) {
   return {

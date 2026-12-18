@@ -1,7 +1,3 @@
-/**
- * Parse and build database connection URIs for multiple engines.
- */
-
 const DEFAULT_PORTS = {
   postgres: 5432,
   mysql: 3306,

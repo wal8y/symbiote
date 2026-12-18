@@ -1,15 +1,3 @@
-/**
- * AnomalyEngine — Multi-signal statistical anomaly detection engine.
- *
- * Uses:
- *   - Z-score analysis on rolling windows (inter-arrival, response time, request size)
- *   - Frequency-based novelty detection (new location, device, endpoint, IP)
- *   - Temporal pattern analysis (hour-of-day deviation)
- *   - Signature-based detection (SQL injection, XSS, path traversal)
- *   - Velocity checks (burst detection)
- *   - Configurable plugin hooks
- */
-
 const SIGMA_THRESHOLD = parseFloat(process.env.SIGMA_THRESHOLD);
 const RISK_DECAY_FACTOR = parseFloat(process.env.RISK_DECAY);
 
@@ -43,33 +31,23 @@ class AnomalyEngine {
   analyze(activity, profile) {
     const anomalies = [];
 
-    // 1. Signature-based detection (zero-day patterns and stuff)
     anomalies.push(...this._signatureCheck(activity));
 
-    // 2. Statistical anomaly detection
     anomalies.push(...this._statisticalCheck(activity, profile));
 
-    // 3. Novelty detection (new IP / location / device / endpoint etc.)
     anomalies.push(...this._noveltyCheck(activity, profile));
 
-    // 4. Temporal analysis 
     anomalies.push(...this._temporalCheck(activity, profile));
 
-    // 5. Velocity / burst detection
     anomalies.push(...this._velocityCheck(activity, profile));
 
-    // 6. Failed login accumulation
     anomalies.push(...this._credentialCheck(activity, profile));
 
-    // 7. Plugin-provided detectors
     for (const plugin of this._plugins) {
       try {
         const signals = plugin.detect(activity, profile);
         if (Array.isArray(signals)) anomalies.push(...signals);
       } catch (err) {
-        // i still don't know what to do if the plugin fails so i'll just ignore it for now.
-        // if you have ideas just file a pull request please.
-        // for now lets toast the error on dashboard
         signals.push(this._signal('plugin_error', 'medium',
           `Plugin failed to detect anomalies: ${err.message}`, { error: err.message }, 0.9));
       }
@@ -87,13 +65,10 @@ class AnomalyEngine {
         `${unique.length} simultaneous anomaly signals detected`, { count: unique.length }, 1.0));
     }
 
-    // Calculate risk delta
     const riskDelta = unique.reduce((sum, a) => sum + (SEVERITY_WEIGHTS[a.severity] || 0), 0);
 
     return { anomalies: unique, riskDelta };
   }
-
-  // ─── Detectors ─────────────────────────────────────────────────────────────
 
   _signatureCheck(activity) {
     const signals = [];
@@ -115,7 +90,6 @@ class AnomalyEngine {
   _statisticalCheck(activity, profile) {
     const signals = [];
 
-    // Response time anomaly
     const rt = activity.responseTime;
     if (typeof rt === 'number') {
       const z = profile.stats.responseTime.zscore(rt);
@@ -126,7 +100,6 @@ class AnomalyEngine {
       }
     }
 
-    // Inter-arrival burst
     if (profile._lastRequestTime !== null) {
       const ia = Date.now() - (profile._lastRequestTime || Date.now());
       const z = profile.stats.interArrival.zscore(ia);
@@ -143,14 +116,12 @@ class AnomalyEngine {
   _noveltyCheck(activity, profile) {
     const signals = [];
 
-    // New IP (only flag if profile has established history)
     if (activity.ipAddress && profile.requestCount > 10 && !profile.knownIps.has(activity.ipAddress)) {
       signals.push(this._signal('new_ip', 'medium',
         `Access from previously unseen IP: ${activity.ipAddress}`,
         { ip: activity.ipAddress, knownIps: profile.knownIps.size }, 0.7));
     }
 
-    // New location
     if (activity.location) {
       const locKey = `${activity.location.country || '?'}:${activity.location.city || '?'}`;
       if (profile.requestCount > 5 && !profile.knownLocations.has(locKey)) {
@@ -160,7 +131,6 @@ class AnomalyEngine {
       }
     }
 
-    // New device fingerprint
     if (activity.deviceInfo) {
       const devKey = activity.deviceInfo.fingerprint || activity.deviceInfo.deviceId;
       if (devKey && profile.requestCount > 5 && !profile.knownDevices.has(devKey)) {
@@ -190,10 +160,8 @@ class AnomalyEngine {
   _velocityCheck(activity, profile) {
     const signals = [];
 
-    // If inter-arrival stats exist and current burst is extreme
     const ia = profile.stats.interArrival;
     if (ia.count >= 3 && ia.mean < 500 && ia.stddev < 200) {
-      // Very uniform, extremely fast requests → likely automated
       signals.push(this._signal('automated_access', 'high',
         `Highly uniform rapid access pattern suggests automation (avg ${ia.mean.toFixed(0)}ms/req)`,
         { meanInterArrival: ia.mean, stddev: ia.stddev }, 0.9));
@@ -220,8 +188,6 @@ class AnomalyEngine {
     return signals;
   }
 
-  // ─── Helpers ───────────────────────────────────────────────────────────────
-
   _signal(type, severity, description, metadata = {}, anomalyScore = 0.5) {
     return {
       type,
@@ -233,7 +199,6 @@ class AnomalyEngine {
     };
   }
 
-  /** Register an external detector plugin at runtime */
   registerPlugin(plugin) {
     if (typeof plugin?.detect !== 'function') {
       throw new Error('Plugin must export a detect(activity, profile) function');
@@ -241,11 +206,8 @@ class AnomalyEngine {
     this._plugins.push(plugin);
   }
 
-  /** Update risk score on profile with decay + new delta */
   applyRisk(profile, delta) {
-    // Decay existing score slightly
     profile.riskScore = Math.round(profile.riskScore * RISK_DECAY_FACTOR);
-    // Add new signals
     profile.riskScore = Math.min(100, profile.riskScore + delta);
     profile.threatLevel = this._riskToLevel(profile.riskScore);
   }

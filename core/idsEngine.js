@@ -1,8 +1,3 @@
-/**
- * IDS Engine — Application-level intrusion detection for HTTP activity.
- * Provides additional checks on top of the anomaly engine.
- */
-
 const profileStore = require('./profileStore');
 
 const SEVERITY_WEIGHTS = {

@@ -1,6 +1,3 @@
-/**
- * Blocks startup until PostgreSQL accepts connections (container orchestration).
- */
 const net = require('net');
 
 const host = process.env.DB_HOST || 'postgres';

@@ -1,11 +1,5 @@
-/**
- * ProfileStore — Core behavioral profile store with sliding-window statistics.
- * Keyed by a stable identity (IP, DNA hash, or user+account pair).
- * Each profile maintains rolling statistics suitable for Z-score anomaly detection.
- */
-
 const MAX_WINDOW = parseInt(process.env.PROFILE_WINDOW || '200', 10);
-const TTL_MS = parseInt(process.env.PROFILE_TTL_MS || String(7 * 24 * 60 * 60 * 1000), 10); // 7 days default
+const TTL_MS = parseInt(process.env.PROFILE_TTL_MS || String(7 * 24 * 60 * 60 * 1000), 10);
 
 class RollingStats {
   constructor(maxWindow = MAX_WINDOW) {
@@ -35,14 +29,12 @@ class RollingStats {
   }
   get stddev() { return Math.sqrt(this.variance); }
 
-  /** Z-score: how many standard deviations is v from the mean? */
   zscore(v) {
     const sd = this.stddev;
     if (sd === 0 || this.count < 3) return 0;
     return Math.abs(v - this.mean) / sd;
   }
 
-  /** Returns true if value is anomalous at given sigma threshold */
   isAnomaly(v, sigma = 2.5) {
     return this.count >= 5 && this.zscore(v) > sigma;
   }
@@ -66,29 +58,26 @@ class BehavioralProfile {
     this.riskScore = 0;
     this.threatLevel = 'low';
 
-    // Statistical windows
     this.stats = {
       responseTime:  new RollingStats(),
       requestSize:   new RollingStats(),
       hourOfDay:     new RollingStats(),
-      interArrival:  new RollingStats(), // ms between consecutive requests
+      interArrival:  new RollingStats(),
     };
 
     this._lastRequestTime = null;
 
-    // Frequency maps (capped sets)
     this.knownIps        = new Set();
-    this.knownEndpoints  = new Map(); // path → count
+    this.knownEndpoints  = new Map();
     this.knownMethods    = new Map();
-    this.knownLocations  = new Set(); // "country:city"
-    this.knownDevices    = new Set(); // device fingerprints
-    this.knownHours      = new Set(); // 0-23
+    this.knownLocations  = new Set();
+    this.knownDevices    = new Set();
+    this.knownHours      = new Set();
     this.failedAttempts  = 0;
     this.blockedAt       = null;
 
-    // Metadata
     this.lastActivity    = null;
-    this.threatHistory   = [];       // last N threat events
+    this.threatHistory   = [];
   }
 
   observe(activity) {
@@ -96,18 +85,15 @@ class BehavioralProfile {
     this.lastSeen = now;
     this.requestCount++;
 
-    // Inter-arrival time
     if (this._lastRequestTime !== null) {
       this.stats.interArrival.push(now - this._lastRequestTime);
     }
     this._lastRequestTime = now;
 
-    // Hour of day
     const hour = new Date(activity.timestamp || now).getHours();
     this.stats.hourOfDay.push(hour);
     this.knownHours.add(hour);
 
-    // Response / request sizes
     if (typeof activity.responseTime === 'number') {
       this.stats.responseTime.push(activity.responseTime);
     }
@@ -115,7 +101,6 @@ class BehavioralProfile {
       this.stats.requestSize.push(activity.requestSize);
     }
 
-    // Frequency maps
     if (activity.ipAddress) this.knownIps.add(activity.ipAddress);
     if (activity.endpoint) {
       this.knownEndpoints.set(
@@ -181,13 +166,12 @@ class ProfileStore {
     this._cleanupInterval = setInterval(() => this._cleanup(), 60 * 60 * 1000);
     if (this._cleanupInterval.unref) this._cleanupInterval.unref();
 
-    // Global stats counters
     this.globalStats = {
       totalRequests: 0,
       totalThreats: 0,
       totalBlocked: 0,
       anomalyBreakdown: {},
-      threatTimeline: [], // last 100 threats with timestamps
+      threatTimeline: [],
     };
   }
 
@@ -247,5 +231,4 @@ class ProfileStore {
   }
 }
 
-// Singleton export
 module.exports = new ProfileStore();

@@ -1,17 +1,4 @@
-/**
- * DbScanner — Inspects a connected data source and discovers:
- *
- *   - Tables / collections that contain user/session/activity data
- *   - Column/field names for: userId, email, IP, timestamp, endpoint, status
- *   - Sample row count and freshness
- *
- * The scanner produces a `ScanResult` which the AutoMonitor uses to
- * continuously pull new events and feed them into the anomaly engine.
- */
-
 const dbConnector = require('./dbConnector');
-
-// ── Column name heuristics ────────────────────────────────────────────────────
 
 const HEURISTICS = {
   userId:    ['user_id','userid','user','uid','account_id','accountid','member_id'],
@@ -32,11 +19,6 @@ const SESSION_TABLE_KEYWORDS = ['session','token','login','auth_log','access_log
 
 class DbScanner {
 
-  /**
-   * Full scan of a data source.
-   * @param {string} sourceId
-   * @returns {Promise<ScanResult>}
-   */
   async scan(sourceId) {
     const source = dbConnector.getSourceObj(sourceId);
     if (!source || source.status !== 'connected') {
@@ -52,18 +34,14 @@ class DbScanner {
       default: throw new Error(`Unsupported type: ${source.type}`);
     }
 
-    // Store scan result on the source object
     source.scanResult = result;
     return result;
   }
-
-  // ── PostgreSQL ────────────────────────────────────────────────────────────
 
   async _scanPg(source) {
     const pool = source.conn;
     const tables = [];
 
-    // List all tables in the public schema
     const { rows: tableRows } = await pool.query(`
       SELECT table_name, pg_relation_size(quote_ident(table_name)) AS size_bytes
       FROM information_schema.tables
@@ -86,14 +64,12 @@ class DbScanner {
 
       if (relevance === 'none') continue;
 
-      // Row count (fast estimate from pg_class)
       let rowCount = 0;
       try {
         const { rows: cr } = await pool.query(`SELECT reltuples::bigint AS n FROM pg_class WHERE relname = $1`, [table_name]);
         rowCount = cr[0]?.n || 0;
       } catch (_) {}
 
-      // Latest row timestamp
       let latestTs = null;
       if (mapping.timestamp) {
         try {
@@ -109,8 +85,6 @@ class DbScanner {
 
     return this._buildScanResult('postgres', tables);
   }
-
-  // ── MySQL ─────────────────────────────────────────────────────────────────
 
   async _scanMysql(source) {
     const pool = source.conn;
@@ -151,8 +125,6 @@ class DbScanner {
     return this._buildScanResult('mysql', tables);
   }
 
-  // ── MongoDB ────────────────────────────────────────────────────────────────
-
   async _scanMongo(source) {
     const conn = source.conn;
     const collections = [];
@@ -162,7 +134,6 @@ class DbScanner {
     for (const { name } of collNames) {
       const coll = conn.collection(name);
 
-      // Sample documents to infer schema
       const docs = await coll.find({}).limit(20).toArray();
       if (!docs.length) continue;
 
@@ -190,18 +161,14 @@ class DbScanner {
     return this._buildScanResult('mongodb', collections);
   }
 
-  // ── Redis ──────────────────────────────────────────────────────────────────
-
   async _scanRedis(source) {
     const client = source.conn;
 
-    // Sample keys to understand the key space
     const allKeys = await client.keys('*');
     const sample = allKeys.slice(0, 500);
 
     const patterns = {};
     for (const key of sample) {
-      // Normalize key to a pattern: sess:abc123 → sess:*
       const pattern = key.replace(/:[a-zA-Z0-9_\-\.]+$/g, ':*').replace(/[a-zA-Z0-9]{8,}/g, '*');
       patterns[pattern] = (patterns[pattern] || 0) + 1;
     }
@@ -211,7 +178,6 @@ class DbScanner {
       try { keyTypes[key] = await client.type(key); } catch (_) {}
     }
 
-    // Detect session-like keys
     const sessionPatterns = sample
       .filter(k => /sess|session|token|auth|jwt|user/i.test(k))
       .slice(0, 10);
@@ -250,8 +216,6 @@ class DbScanner {
 
     return this._buildScanResult('redis', tables);
   }
-
-  // ── Helpers ────────────────────────────────────────────────────────────────
 
   _mapColumns(colNames) {
     const lower = colNames.map(c => c.toLowerCase());

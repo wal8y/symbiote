@@ -10,6 +10,20 @@
   <link rel="stylesheet" href="soc.css">
   <link rel="stylesheet" href="ghosttrace.css">
   <link rel="stylesheet" href="rtwv-map.css">
+  <link rel="stylesheet" href="boot-intro.css">
+  <link rel="stylesheet" href="assistant.css">
+  <link rel="stylesheet" href="globe3d.css">
+  <link rel="stylesheet" href="dbguard.css">
+  <link rel="stylesheet" href="ai-engine.css">
+  <link rel="stylesheet" href="requests.css">
+  <link rel="stylesheet" href="defense.css">
+  <link rel="stylesheet" href="infra.css">
+  <link rel="stylesheet" href="command-center.css">
+  <link rel="stylesheet" href="controls.css">
+  <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="easter.css">
+  <script src="ascii-field.js"></script>
+  <script src="boot-intro.js"></script>
   <script src="/vendor/chart.js"></script>
   <script src="/vendor/d3.js"></script>
   <script src="/vendor/topojson-client.js"></script>
@@ -19,8 +33,8 @@
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-logo">
       <div class="brand-row">
-        <img src="/assets/logo-light.png?v=symbiote" alt="Symbiote" class="brand-logo brand-logo--black" width="48" height="48">
-        <img src="/assets/logo-dark.png?v=symbiote" alt="Symbiote" class="brand-logo brand-logo--white" width="48" height="48">
+        <img src="/assets/logo-on-dark.png?v=2" alt="Symbiote" class="brand-logo brand-logo--black" width="48" height="48">
+        <img src="/assets/logo-on-light.png?v=2" alt="Symbiote" class="brand-logo brand-logo--white" width="48" height="48">
         <div class="brand-wordmark">
           <span class="brand-name">Symbiote</span>
           <span class="brand-sub">SOC</span>
@@ -34,8 +48,8 @@
     <div id="sidebarNav"></div>
     <script src="icons.js"></script>
     <script src="shell.js"></script>
+    <script src="layout.js"></script>
 
-    <!-- Sidebar Footer -->
     <div class="sidebar-footer">
       <div class="user-avatar" id="userInitial">A</div>
       <div class="sidebar-footer-info">
@@ -51,15 +65,15 @@
         <i class="fas fa-sign-out-alt"></i>
       </button>
     </div>
+    <button type="button" class="sym-version sym-version-foot" data-version-tap aria-label="Symbiote version">Symbiote v<span data-version>…</span></button>
   </aside>
 
-  <!-- Main View Area -->
   <main class="main">
     <header class="topbar">
       <div class="topbar-brand">
-        <img src="/assets/logo-light.png?v=symbiote" alt="" class="brand-logo brand-logo--black" height="32">
-        <img src="/assets/logo-dark.png?v=symbiote" alt="" class="brand-logo brand-logo--white" height="32">
-        <h2 id="topbarTitle">Overview</h2>
+        <img src="/assets/logo-on-dark.png?v=2" alt="" class="brand-logo brand-logo--black" height="32">
+        <img src="/assets/logo-on-light.png?v=2" alt="" class="brand-logo brand-logo--white" height="32">
+        <h2 id="topbarTitle">Symbiote AI</h2>
       </div>
       <div class="topbar-actions">
         <span class="trace-pill" id="traceStatusPill">
@@ -77,7 +91,50 @@
 
     <div class="content">
       
-      <!-- ==================== PAGE: ALERT QUEUE ==================== -->
+      <section class="page active" id="page-chat">
+        <div class="sa-grid">
+          <div class="card sa-chat">
+            <div class="sa-hero">
+              <canvas class="sa-hero-field" aria-hidden="true"></canvas>
+              <pre class="sf-wordmark sa-word" data-sf-word="SYMBIOTE" role="img" aria-label="Symbiote"></pre>
+              <div class="sa-hero-row">
+                <span class="sf-sub">─── ai analyst ───</span>
+                <span class="sa-provider" id="saProvider">checking provider…</span>
+              </div>
+            </div>
+            <div class="sa-msgs" id="saMsgs" aria-live="polite"></div>
+            <div class="sa-chips" id="saChips"></div>
+            <form class="sa-input" id="saForm" autocomplete="off">
+              <span class="sa-prompt">symbiote ›</span>
+              <textarea id="saText" rows="1" placeholder="Ask Symbiote anything…  (Enter to send, Shift+Enter for a new line)"></textarea>
+              <div class="sa-actions">
+                <label class="check sa-toggle" title="Attach live command-center data to each question"><input type="checkbox" id="saCtx" checked> live context</label>
+                <button type="button" class="btn-sm" id="saClear">clear</button>
+                <button type="submit" class="btn-primary" id="saSend">send</button>
+              </div>
+            </form>
+          </div>
+
+          <aside class="card sa-mcp">
+            <h4 class="theme-panel-title"><i class="fas fa-plug"></i> MCP connection</h4>
+            <p class="sa-note">Let Claude Code, Cursor or any MCP client drive Symbiote: list services and alerts, start scans and investigations.</p>
+            <div id="saMcpStatus" class="sa-status"><div class="sa-kv"><span>server</span><b>checking…</b></div></div>
+            <button type="button" class="btn-sm sa-test" id="saMcpTestBtn"><i class="fas fa-bolt"></i> Test connection</button>
+            <div id="saMcpTest" class="sa-test-out"></div>
+            <div class="sa-tabs">
+              <button type="button" data-sa-tab="claude-code" class="is-active">claude code</button>
+              <button type="button" data-sa-tab="cursor">cursor</button>
+              <button type="button" data-sa-tab="desktop">claude desktop</button>
+            </div>
+            <div class="sa-snippet-wrap">
+              <pre id="saSnippet" class="sa-snippet"></pre>
+              <button type="button" class="btn-sm sa-copy" id="saCopy">copy</button>
+            </div>
+            <p class="sa-note">The token is a Symbiote MCP bearer token: <code>create_admin</code> returns one on first run, and an admin can grant more with <code>grant_capability</code>.</p>
+          </aside>
+        </div>
+      </section>
+
       <section class="page" id="page-alerts">
         <div class="filter-bar soc-filter">
           <select id="alertStatusFilter"><option value="">All statuses</option><option value="new">New</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option></select>
@@ -93,7 +150,6 @@
         </div>
       </section>
 
-      <!-- ==================== PAGE: INCIDENTS ==================== -->
       <section class="page" id="page-incidents">
         <div style="display:flex;gap:10px;margin-bottom:16px;">
           <button class="btn-primary" id="newIncidentBtn"><i class="fas fa-plus"></i> New Incident</button>
@@ -102,7 +158,66 @@
         <div id="incidentsGrid" class="incident-cards"></div>
       </section>
 
-      <!-- ==================== PAGE: THREAT HUNT ==================== -->
+      <section class="page" id="page-defense">
+        <div id="dfError" class="df-error" hidden></div>
+        <div class="df-tiles" id="dfTiles"></div>
+        <div class="df-grid">
+          <div class="card" id="dfHoneypotCard">
+            <div class="df-card-head">
+              <h3>Honeypot traps</h3>
+              <label class="check"><input type="checkbox" class="switch" id="dfHpEnabled"> Armed</label>
+              <label class="check"><input type="checkbox" class="switch" id="dfHpDeny"> Deny attackers</label>
+              <p>Decoy paths that no real user visits. Whoever opens one gets a convincing fake (a leaked .env, a WordPress login, a SQL dump) carrying a bait credential, and is denied at the proxy. Anyone who later uses the bait anywhere is caught too. Loopback and allowlisted addresses are never denied.</p>
+            </div>
+            <table class="df-traps">
+              <thead><tr><th>Path (end with * for a prefix)</th><th>Decoy</th><th class="df-c">On</th><th class="df-c"></th></tr></thead>
+              <tbody id="dfTraps"></tbody>
+            </table>
+            <div class="df-trap-foot">
+              <button type="button" class="btn-sm" id="dfAddTrap">Add trap</button>
+              <span class="df-grow df-dim">Bait credential <span class="df-bait" id="dfBait">…</span> <button type="button" class="btn-sm" id="dfRotate">Rotate</button></span>
+              <button type="button" class="btn-sm btn-primary" id="dfHpSave" disabled>Save</button>
+            </div>
+          </div>
+          <div class="card" id="dfHitsCard">
+            <div class="df-card-head"><h3>Caught in a trap</h3><p>Recent trap visits and uses of the bait. Pick one to open it in the Request Inspector.</p></div>
+            <div class="df-hits" id="dfHits"></div>
+          </div>
+        </div>
+        <div class="card" id="dfFindingsCard">
+          <div class="df-card-head">
+            <h3>Leaked secrets and self-scan findings</h3>
+            <div class="df-tabs" id="dfFindTabs"><button type="button" data-src="" class="is-on">All</button><button type="button" data-src="gitleaks">Secrets</button><button type="button" data-src="nuclei">Self-scan</button></div>
+            <span class="df-dim" id="dfFindCount"></span>
+          </div>
+          <div id="dfFindings"></div>
+        </div>
+      </section>
+
+      <section class="page" id="page-infra"><div class="ix-root" id="ixRoot"></div></section>
+
+      <section class="page" id="page-requests">
+        <div class="card ri-bar">
+          <div class="ri-search"><i class="fas fa-search"></i><input id="riSearch" type="search" placeholder="Search payloads, paths, headers, cookies, IPs…" autocomplete="off" spellcheck="false"></div>
+          <select id="riMethod" aria-label="Method"><option value="">Any method</option><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>OPTIONS</option><option>HEAD</option></select>
+          <input id="riIp" type="text" placeholder="Source IP" aria-label="Source IP" autocomplete="off" spellcheck="false">
+          <label class="check"><input type="checkbox" class="switch" id="riFlagged" checked> Flagged only</label>
+          <label class="check"><input type="checkbox" class="switch" id="riLive" checked> Live</label>
+        </div>
+        <div class="ri-rules" id="riRules"></div>
+        <div id="riBanner" class="ri-banner" hidden></div>
+        <div class="ri-layout">
+          <div class="card ri-stream">
+            <div class="ri-stream-head"><span id="riCount">Requests</span><span class="ri-dim">newest first · ↑↓ to move</span></div>
+            <div id="riList" class="ri-list" tabindex="0" role="listbox" aria-label="Requests"></div>
+            <button type="button" class="btn-sm ri-more" id="riMore" hidden>Load older</button>
+          </div>
+          <div class="card ri-inspector" id="riInspector">
+            <div class="ri-empty"><i class="fas fa-microscope"></i><p>Pick a request to break it into its parts.</p><small>Path, query parameters, headers, cookies and body fields are checked one by one, and every match is highlighted where it was found.</small></div>
+          </div>
+        </div>
+      </section>
+
       <section class="page" id="page-hunt">
         <div class="card" style="padding:16px;margin-bottom:16px;">
           <h4 class="theme-panel-title"><i class="fas fa-crosshairs"></i> Hunt Query</h4>
@@ -121,18 +236,15 @@
         </div>
       </section>
 
-      <!-- ==================== PAGE: MITRE ==================== -->
       <section class="page" id="page-mitre">
         <div id="mitreMatrix" class="mitre-matrix"></div>
       </section>
 
-      <!-- ==================== PAGE: INTEGRATIONS ==================== -->
       <section class="page" id="page-integrations">
         <p class="ops-note">Saved endpoints receive <span class="mono">alert.created</span>. Secrets stay on the server. Inbound alerts still POST to <span class="mono">/api/integrations/ingest</span>.</p>
         <div id="integrationCatalog"></div>
       </section>
 
-      <!-- ==================== PAGE: AUDIT ==================== -->
       <section class="page" id="page-audit">
         <div class="pb-table-wrapper">
           <div class="pb-table-header cols-audit"><span>Time</span><span>Actor</span><span>Action</span><span>Resource</span></div>
@@ -140,148 +252,171 @@
         </div>
       </section>
 
-      <!-- ==================== PAGE: DASHBOARD OVERVIEW ==================== -->
-      <section class="page active" id="page-dashboard">
-        <div class="lab-strip">
-          <div>
-            <span class="ops-k">1 · proxy</span>
-            <code>http://localhost:8080</code>
+      <section class="page" id="page-dashboard">
+        <div class="cc-bar" id="ccBar" data-lk-role="panel">
+          <span class="cc-live" id="ccLive" data-state="idle"><i></i><b id="ccLiveText">connecting</b></span>
+          <span class="cc-updated mono" id="ccUpdated"></span>
+          <div class="cc-seg" id="ccWindow" role="group" aria-label="Time window">
+            <button type="button" data-min="15">15m</button>
+            <button type="button" data-min="60">1h</button>
+            <button type="button" data-min="360">6h</button>
+            <button type="button" data-min="1440">24h</button>
           </div>
-          <div>
-            <span class="ops-k">2 · map</span>
-            <span>Open Global Traffic. Each line is one request.</span>
-          </div>
-          <div>
-            <span class="ops-k">3 · threat</span>
-            <button type="button" class="btn-accent" id="fireThreatBtn">Fire threat</button>
-            <span id="labResult" class="mono" role="status" aria-live="polite"></span>
-          </div>
-        </div>
-        <div class="ops-kpis">
-          <div>
-            <span class="ops-k">Open alerts</span>
-            <strong id="kpiOpen">0</strong>
-          </div>
-          <div>
-            <span class="ops-k">Critical profiles</span>
-            <strong id="kpiCritical">0</strong>
-          </div>
-          <div>
-            <span class="ops-k">Threats</span>
-            <strong id="kpiThreats">0</strong>
-            <svg id="sevSpark" class="spark" viewBox="0 0 120 28" aria-hidden="true"></svg>
-          </div>
-          <div>
-            <span class="ops-k">Requests</span>
-            <strong id="kpiRequests">0</strong>
-            <span id="kpiProfiles" hidden>0</span>
-          </div>
+          <span class="cc-grow"></span>
+          <span class="cc-proxy mono" id="ccProxy" title="Point clients at this address to put traffic under Symbiote"></span>
+          <button type="button" class="cc-fire" id="fireThreatBtn" title="Send one simulated attack through the lab and open the map">Fire test threat</button>
+          <span id="labResult" class="cc-lab mono" role="status" aria-live="polite"></span>
         </div>
 
-        <div class="ops-split">
-          <div class="card ops-chart">
-            <div class="ops-head">
-              <h4>Severity, rolling samples</h4>
-              <span id="sevTotal" class="mono"></span>
+        <div class="cc-grid" id="ccGrid" data-lk-role="wrap">
+          <article class="card cc-box cc-hero" id="ccPosture">
+            <header><h4 class="cc-title"><sup>1</sup>posture</h4><span class="cc-meta" id="ccPostureMeta"></span></header>
+            <div class="cc-hero-body">
+              <div class="cc-gauge" id="ccGauge"></div>
+              <div class="cc-kpis" id="ccKpis"></div>
             </div>
-            <div class="ops-canvas"><canvas id="timelineChart"></canvas></div>
-          </div>
-          <div class="card">
-            <div class="ops-head"><h4>Anomaly mix</h4></div>
-            <div id="anomalyBars"></div>
-          </div>
-        </div>
+          </article>
 
-        <div class="card ops-heat-card">
-          <div class="ops-head">
-            <h4>Alerts, last 7 days</h4>
-            <span class="mono">UTC · red cell has a critical</span>
-          </div>
-          <div id="volumeHeat"></div>
-        </div>
+          <article class="card cc-box cc-traffic" id="ccTraffic">
+            <header><h4 class="cc-title"><sup>2</sup>live traffic</h4><span class="cc-meta" id="ccTrafficMeta"></span></header>
+            <div class="cc-legend" id="ccTrafficLegend">
+              <span class="cc-k-allowed"><i></i>allowed</span>
+              <span class="cc-k-flagged"><i></i>flagged</span>
+              <span class="cc-k-blocked"><i></i>blocked</span>
+              <span class="cc-grow"></span>
+              <span class="mono" id="ccRate"></span>
+            </div>
+            <div class="cc-chart"><canvas id="ccTrafficChart" aria-label="Requests per minute by verdict"></canvas><div class="cc-empty" id="ccTrafficEmpty" hidden></div></div>
+          </article>
 
-        <div class="ops-split">
-          <div class="card">
-            <h4 class="theme-panel-title" style="margin-bottom: 12px;">This client</h4>
-            <div id="dnaDisplay">
-              <div class="empty-state" style="padding: 20px;">
-                <p>Reading this browser</p>
+          <article class="card cc-box cc-layers" id="ccLayers">
+            <header><h4 class="cc-title"><sup>3</sup>defense layers</h4><span class="cc-meta" id="ccLayersMeta"></span></header>
+            <div class="cc-layer-list" id="ccLayerList"></div>
+          </article>
+
+          <article class="card cc-box cc-map" id="ccMap">
+            <header><h4 class="cc-title"><sup>4</sup>attack map</h4><span class="cc-meta" id="ccMapMeta"></span></header>
+            <div class="cc-map-body">
+              <div class="cc-map-stage" id="ccMapStage"><div class="cc-empty" id="ccMapEmpty" hidden></div></div>
+              <ol class="cc-countries" id="ccCountries"></ol>
+            </div>
+          </article>
+
+          <article class="card cc-box cc-types" id="ccTypes">
+            <header><h4 class="cc-title"><sup>5</sup>attack types</h4><span class="cc-meta" id="ccTypesMeta"></span></header>
+            <div class="cc-donut-wrap">
+              <div class="cc-donut" id="ccDonut"></div>
+              <ul class="cc-type-list" id="ccTypeList"></ul>
+            </div>
+          </article>
+
+          <article class="card cc-box cc-ips" id="ccTopIps">
+            <header><h4 class="cc-title"><sup>6</sup>top sources</h4><span class="cc-meta">click a row to inspect its requests</span></header>
+            <div class="cc-table" id="ccIpTable"></div>
+          </article>
+
+          <article class="card cc-box cc-feed" id="ccFeed">
+            <header><h4 class="cc-title"><sup>7</sup>live events</h4>
+              <div class="cc-seg cc-seg-sm" id="ccFeedFilter" role="group" aria-label="Filter events">
+                <button type="button" data-feed="all" class="is-on">all</button>
+                <button type="button" data-feed="request">requests</button>
+                <button type="button" data-feed="alert">alerts</button>
+                <button type="button" data-feed="incident">incidents</button>
               </div>
-            </div>
-          </div>
-          <div class="card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-              <h4 class="theme-panel-title" style="margin: 0;">Risk</h4>
-              <span id="riskLevelBadge" class="badge">LOW</span>
-            </div>
-            
-            <div class="field-box" style="margin-bottom: 16px;">
-              <div class="field-label">Score</div>
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <div class="field-value mono" id="riskScoreVal" style="font-size: 18px; font-weight: 700; color: var(--accent);">0/100</div>
-                <div style="flex: 1; height: 8px; background: var(--surface-sub); border-radius: 4px; overflow: hidden; border: 1px solid var(--border);">
-                  <div id="riskFill" style="width: 0%; height: 100%; background: var(--green); transition: var(--transition);"></div>
-                </div>
-              </div>
-            </div>
+            </header>
+            <div class="cc-feed-list" id="recentThreats" aria-live="polite"></div>
+          </article>
 
-            <h4 class="theme-panel-title" style="margin-bottom: 8px;">Latest alerts</h4>
-            <div id="recentThreats" style="display: flex; flex-direction: column; gap: 6px;">
-              <div class="empty-state" style="padding: 10px;">
-                <p>No alerts yet</p>
+          <article class="card cc-box cc-heat" id="ccHeat">
+            <header><h4 class="cc-title"><sup>8</sup>alerts · 7 days × 24h</h4><span class="cc-meta" id="ccHeatMeta">UTC</span></header>
+            <div class="cc-heatmap" id="volumeHeat"></div>
+          </article>
+
+          <article class="card cc-box cc-mitre" id="ccMitre">
+            <header><h4 class="cc-title"><sup>9</sup>mitre att&amp;ck</h4><span class="cc-meta" id="ccMitreMeta"></span></header>
+            <div class="cc-mitre-grid" id="ccMitreGrid"></div>
+          </article>
+
+          <article class="card cc-box cc-host" id="ccHost">
+            <header><h4 class="cc-title"><sup>10</sup>host</h4><button type="button" class="cc-link" data-go="infra">infrastructure →</button></header>
+            <div class="cc-host-body" id="ccHostBody"></div>
+          </article>
+
+          <article class="card cc-box cc-ai" id="ccAi">
+            <header><h4 class="cc-title"><sup>11</sup>ai engine</h4><button type="button" class="cc-link" data-go="ai-settings">limits →</button></header>
+            <div class="cc-ai-body" id="ccAiBody"></div>
+          </article>
+
+          <article class="card cc-box cc-client" id="ccClient">
+            <header><h4 class="cc-title"><sup>12</sup>this client</h4><span id="riskLevelBadge" class="cc-chip">low</span></header>
+            <div class="cc-client-body">
+              <div class="cc-risk">
+                <span class="cc-k">risk</span>
+                <b class="mono" id="riskScoreVal">0/100</b>
+                <span class="cc-meter"><i id="riskFill"></i></span>
               </div>
+              <div id="dnaDisplay" class="cc-dna"><p class="cc-dim">Reading this browser</p></div>
             </div>
-          </div>
+          </article>
         </div>
       </section>
 
-      <!-- ==================== PAGE: GLOBAL TRAFFIC (Nomisoft-style) ==================== -->
       <section class="page" id="page-globe">
-        <div class="rtwv-layout">
-          <div class="card rtwv-map-card">
-            <div class="rtwv-map-header">
-              <h4 class="theme-panel-title" style="margin:0"><i class="fas fa-satellite-dish"></i> + live requests +</h4>
-              <div class="rtwv-map-actions">
+        <div class="g-layout">
+          <div class="card g-stage-card">
+            <div class="g-head">
+              <h4 class="theme-panel-title" style="margin:0"><i class="fas fa-globe"></i> global traffic</h4>
+              <div class="g-head-actions">
                 <button type="button" class="btn-accent" id="fireThreatMapBtn">Fire threat</button>
-                <span class="trace-pill"><span class="trace-dot"></span> <span id="globeLiveCount">0</span> requests</span>
+                <span class="trace-pill"><span class="trace-dot"></span> <span id="gIpCount">0</span> origins</span>
               </div>
             </div>
-            <p class="rtwv-desc">Each line is a request hitting this console. A red square is a threat. The green square is Symbiote.</p>
             <p id="labMapResult" class="mono" role="status" aria-live="polite"></p>
-            <div class="rtwv-map-wrap">
-              <div id="globeMap" class="rtwv-map-host" aria-label="Live visitors world map"></div>
+            <div class="g-stage">
+              <div id="globe3d" class="g-canvas" aria-label="3D globe of request origins"></div>
+              <div id="gTip" class="g-tip" hidden></div>
+              <div id="gCoreBanner" class="g-banner" hidden></div>
+              <div class="g-home">home <span id="gHomeLabel">—</span> <button type="button" id="gHomeBtn" class="g-link">use my location</button></div>
             </div>
-            <div class="rtwv-legend">
-              <span><i class="rtwv-swatch rtwv-swatch-200"></i> 2xx OK</span>
-              <span><i class="rtwv-swatch rtwv-swatch-301"></i> 301/302</span>
-              <span><i class="rtwv-swatch rtwv-swatch-404"></i> 4xx / 404</span>
-              <span><i class="rtwv-swatch rtwv-swatch-threat"></i> threat</span>
-              <span><i class="rtwv-swatch rtwv-swatch-server"></i> this console</span>
+            <div id="gStats" class="g-stats"></div>
+          </div>
+
+          <div class="g-side">
+            <div class="card g-panel">
+              <h4 class="theme-panel-title">Origin policy</h4>
+              <label class="g-toggle"><input type="checkbox" class="switch" id="gpDc"> <span>Block datacenter &amp; cloud IPs</span><small>AWS, GCP, Azure, Hetzner, OVH, DigitalOcean…</small></label>
+              <label class="g-toggle"><input type="checkbox" class="switch" id="gpTor"> <span>Block Tor exit nodes</span></label>
+              <label class="g-toggle"><input type="checkbox" class="switch" id="gpListed"> <span>Block Spamhaus DROP</span><small>hijacked and criminal netblocks</small></label>
+              <label class="g-allow-label" for="gpAllow">Always allow (IP or CIDR, one per line)</label>
+              <textarea id="gpAllow" rows="3" spellcheck="false" placeholder="203.0.113.0/24"></textarea>
+              <div class="g-row"><button type="button" class="btn-accent" id="gpSave">Save policy</button><span id="gpNote" class="g-dim"></span></div>
+            </div>
+
+            <div class="card g-panel">
+              <h4 class="theme-panel-title">IP check</h4>
+              <div class="g-row"><input id="gLookupIp" type="text" placeholder="8.8.8.8 or 2001:db8::1" spellcheck="false"><button type="button" class="btn-accent" id="gLookupBtn">Check</button></div>
+              <div id="gLookupOut" class="g-lookup-out"><span class="g-dim">Click a spike on the globe or a row below.</span></div>
+            </div>
+
+            <div class="card g-panel">
+              <div class="g-row g-row-between"><h4 class="theme-panel-title" style="margin:0">Intelligence</h4><button type="button" class="g-link" id="gRefreshIntel">refresh now</button></div>
+              <div id="gIntel"></div>
             </div>
           </div>
-          <div class="rtwv-side">
-            <div class="card rtwv-feed-card">
-              <h4 class="theme-panel-title" style="margin-bottom:8px;font-size:11px">Live request stream</h4>
-              <div class="rtwv-feed-scroll">
-                <table class="rtwv-table" id="globeVisitsTable">
-                  <thead>
-                    <tr><th>IP</th><th>Status</th><th>Request</th></tr>
-                  </thead>
-                  <tbody id="globeVisitsBody"></tbody>
-                </table>
-              </div>
-            </div>
-            <div class="card" style="padding:16px">
-              <h4 class="theme-panel-title" style="margin-bottom:10px;font-size:11px">Top countries (session)</h4>
-              <div id="globeCountries" class="globe-stats-list"></div>
+
+          <div class="card g-feed-card">
+            <h4 class="theme-panel-title">Requests through the Symbiote proxy</h4>
+            <div class="g-feed-scroll">
+              <table class="g-table">
+                <thead><tr><th>IP</th><th>Verdict</th><th>Location</th><th>Request</th></tr></thead>
+                <tbody id="gFeed"></tbody>
+              </table>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ==================== PAGE: PROFILES ==================== -->
       <section class="page" id="page-profiles">
-        <!-- PocketBase-style query search / filter bar -->
         <div class="filter-bar">
           <i class="fas fa-filter"></i>
           <input type="text" id="profileSearch" placeholder="Filter profiles by key, IP, threatLevel, e.g. filter = &quot;threatLevel == 'high'&quot;">
@@ -305,9 +440,7 @@
         </div>
       </section>
 
-      <!-- ==================== PAGE: THREATS ==================== -->
       <section class="page" id="page-threats">
-        <!-- PocketBase-style filter bar -->
         <div class="filter-bar">
           <i class="fas fa-search"></i>
           <input type="text" id="threatSearch" placeholder="Filter threat events by anomalies, severity, riskScore...">
@@ -330,7 +463,6 @@
         </div>
       </section>
 
-      <!-- ==================== PAGE: ROUTE MONITOR ==================== -->
       <section class="page" id="page-routes">
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
@@ -340,7 +472,6 @@
             </button>
           </div>
           
-          <!-- Stats Cards -->
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
             <div class="stat-card">
               <div class="stat-value" id="routeStatTotal">0</div>
@@ -364,7 +495,6 @@
             </div>
           </div>
 
-          <!-- Tabs -->
           <div style="display: flex; gap: 1rem; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem;">
             <button class="tab-btn active" data-tab="logs" onclick="window.RouteMonitor?.switchTab('logs')">
               <i class="fas fa-list"></i> Request Logs
@@ -374,9 +504,7 @@
             </button>
           </div>
 
-          <!-- Logs Tab -->
           <div class="tab-content active" id="routeTabLogs">
-            <!-- Filters -->
             <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap;">
               <input type="text" id="routeFilterPath" placeholder="Filter by path..." 
                      style="flex: 1; min-width: 150px;" onkeyup="window.RouteMonitor?.applyFilters()">
@@ -396,7 +524,6 @@
               </select>
             </div>
 
-            <!-- Request Logs Table -->
             <div class="table-container">
               <table class="data-table">
                 <thead>
@@ -416,11 +543,9 @@
               </table>
             </div>
 
-            <!-- Pagination -->
             <div id="routeLogsPagination" style="display: flex; justify-content: center; gap: 0.5rem; margin-top: 1rem;"></div>
           </div>
 
-          <!-- Routes Tab -->
           <div class="tab-content" id="routeTabRoutes">
             <div class="table-container">
               <table class="data-table">
@@ -442,9 +567,46 @@
         </div>
       </section>
 
-      <!-- ==================== PAGE: DATA SOURCES ==================== -->
+      <section class="page" id="page-databases">
+        <div class="dg-layout">
+          <div class="dg-main">
+            <div class="card dg-panel">
+              <div class="dg-row dg-row-between">
+                <h4 class="theme-panel-title" style="margin:0"><i class="fas fa-database"></i> monitored databases</h4>
+                <button type="button" class="btn-accent" id="dgAddToggle">Connect database</button>
+              </div>
+              <form id="dgAddForm" class="dg-add" hidden autocomplete="off">
+                <label>Name<input id="dgName" type="text" placeholder="orders-prod" required pattern="[A-Za-z0-9._-]{1,64}"></label>
+                <label class="dg-wide">Connection string<input id="dgDsn" type="password" placeholder="postgres://user:password@host:5432/db  or  mysql://user:password@host:3306/db" required></label>
+                <label class="check"><input id="dgTerminate" type="checkbox" class="switch"> Kill sessions caught running attack queries</label>
+                <div class="dg-row"><button type="submit" class="btn-accent" id="dgAddBtn">Connect and audit</button><span id="dgAddNote" class="dg-dim">Stored encrypted. Use an account with read access to the system catalogs; fixes need the privileges they change.</span></div>
+              </form>
+              <div id="dgTargets" class="dg-targets"></div>
+              <div id="dgBanner" class="dg-banner" hidden></div>
+            </div>
+
+            <div class="card dg-panel">
+              <div class="dg-row dg-row-between">
+                <h4 class="theme-panel-title" style="margin:0">Findings and fixes</h4>
+                <div class="dg-row">
+                  <select id="dgFilterDb"><option value="">All databases</option></select>
+                  <select id="dgFilterCat"><option value="">All categories</option><option value="security">Security</option><option value="version">Version</option><option value="index">Indexes</option></select>
+                  <label class="check"><input id="dgShowClosed" type="checkbox"> Show closed</label>
+                </div>
+              </div>
+              <div id="dgFindings" class="dg-findings"></div>
+            </div>
+          </div>
+
+          <div class="card dg-panel dg-side">
+            <h4 class="theme-panel-title" style="margin:0">Attack queries</h4>
+            <p class="dg-dim">Queries matching SQL injection and abuse signatures, seen in pg_stat_statements, performance_schema, or live sessions.</p>
+            <div id="dgThreats" class="dg-threats"></div>
+          </div>
+        </div>
+      </section>
+
       <section class="page" id="page-sources">
-        <!-- Platform DB (Venom persistence) -->
         <div class="card" style="padding:16px;margin-bottom:16px" id="platformDbCard">
           <h4 class="theme-panel-title" style="margin-bottom:12px;font-size:11px"><i class="fas fa-server"></i> Platform Database (SOC persistence)</h4>
           <form id="platformDbForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end">
@@ -470,7 +632,6 @@
         </div>
 
         <div style="display: grid; grid-template-columns: 280px 1fr; gap: 16px;">
-          <!-- Left Column: connected sources list & active jobs -->
           <div>
             <div class="card" style="padding: 16px;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -494,9 +655,7 @@
             </div>
           </div>
 
-          <!-- Right Column: dynamic content card -->
           <div>
-            <!-- Form Card to Add Data Source -->
             <div id="sourceFormCard" class="card" style="display: none;">
               <h4 class="theme-panel-title" style="margin-bottom: 16px; font-size: 11px;"><i class="fas fa-plug" style="color: var(--primary);"></i> Connect Database Server</h4>
               <form id="sourceForm">
@@ -572,16 +731,14 @@
                   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:10px">
                     <div class="form-group"><label>Pool max</label><input type="number" id="sf-pool" value="5" min="1" max="50"></div>
                     <div class="form-group"><label>Timeout (ms)</label><input type="number" id="sf-timeout" value="5000"></div>
-                    <div class="form-group" style="flex-direction:row;align-items:center;gap:8px;padding-top:20px">
-                      <input type="checkbox" id="sf-reject-unauth" checked style="width:auto">
-                      <label style="margin:0">Strict SSL verify</label>
+                    <div class="form-group ae-check-cell">
+                      <label class="check"><input type="checkbox" id="sf-reject-unauth" checked> Verify the server certificate</label>
                     </div>
                   </div>
                 </details>
 
-                <div class="form-group" style="flex-direction: row; align-items: center; gap: 10px; margin: 10px 0;">
-                  <input type="checkbox" id="sf-ssl" style="width: auto;">
-                  <label for="sf-ssl" style="margin: 0;">Require SSL/TLS Connection</label>
+                <div class="form-group" style="margin: 10px 0;">
+                  <label class="check"><input type="checkbox" id="sf-ssl"> Require an SSL/TLS connection</label>
                 </div>
 
                 <div style="display: flex; gap: 10px; margin-top: 10px;">
@@ -592,7 +749,6 @@
               </form>
             </div>
 
-            <!-- Database Monitor / Scan Details Panel -->
             <div id="scanResultsCard" class="card" style="display: none;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                 <h4 id="scanResultsTitle" class="theme-panel-title" style="margin: 0; font-size: 11px;">Schema Tables</h4>
@@ -602,14 +758,12 @@
               <div id="scanTables"></div>
             </div>
 
-            <!-- Placeholder -->
             <div id="sourcePlaceholder" class="empty-state" style="padding: 80px 20px; border: 1px dashed var(--border); border-radius: var(--radius-md);">
               <i class="fas fa-database fa-3x" style="opacity: 0.15;"></i>
               <p style="margin-top: 12px; font-weight: 600;">Data Integration Hub</p>
               <small style="color: var(--text-dim); font-size: 11px;">Select a data source on the left to inspect its schema or connect a new database instance.</small>
             </div>
 
-            <!-- SQL Console Playground -->
             <div class="card" style="margin-top: 16px;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                 <h4 class="theme-panel-title" style="margin: 0; font-size: 11px;"><i class="fas fa-terminal" style="color: var(--primary);"></i> SQL/NoSQL Query Playground Console</h4>
@@ -630,7 +784,6 @@
               </div>
             </div>
 
-            <!-- Monitoring Activity logs -->
             <div class="card" style="margin-top: 16px;">
               <h4 class="theme-panel-title" style="margin-bottom: 12px; font-size: 11px;"><i class="fas fa-wave-square" style="color: var(--accent);"></i> Real-Time Database Event Streams</h4>
               <div id="sourceActivityFeed" style="display: flex; flex-direction: column; gap: 6px; max-height: 250px; overflow-y: auto;">
@@ -643,53 +796,117 @@
         </div>
       </section>
 
-      <!-- ==================== PAGE: AI ENGINE ==================== -->
       <section class="page" id="page-ai-settings">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
-          <div class="card" style="padding:16px;">
-            <h4 class="theme-panel-title"><i class="fas fa-robot"></i> AI Provider Configuration</h4>
-            <p style="font-size:12px;color:var(--text-dim);margin:12px 0">Supports OpenAI, Claude, Gemini, Grok, Ollama, and custom OpenAI-compatible APIs.</p>
-            <form id="aiConfigForm">
-              <div class="form-group"><label>Profile name</label><input id="aic-name" placeholder="Production GPT-4o"></div>
-              <div class="form-group"><label>Provider</label>
-                <select id="aic-provider" style="height:38px"></select>
+        <div class="ae-status card" id="aeStatus">
+          <div class="ae-status-main">
+            <span class="ae-dot" id="aeDot"></span>
+            <div><strong id="aeStatusTitle">Checking AI providers…</strong><small id="aeStatusSub">Symbiote falls back to rule-based analysis when no provider answers.</small></div>
+          </div>
+          <label class="check"><input type="checkbox" class="switch" id="aic-liveLogs" checked> Analyze suspicious requests with AI</label>
+        </div>
+
+        <div class="ae-grid">
+          <div class="card ae-panel">
+            <div class="ae-head">
+              <h4 class="theme-panel-title" id="aeFormTitle">Add a provider</h4>
+              <button type="button" class="btn-sm" id="aeCancelEdit" hidden>Cancel edit</button>
+            </div>
+            <div class="ae-tiles" id="aeTiles" role="radiogroup" aria-label="Provider"></div>
+            <form id="aiConfigForm" class="ae-form" autocomplete="off">
+              <input type="hidden" id="aic-provider">
+              <div class="ae-fields">
+                <div class="form-group"><label for="aic-name">Name</label><input id="aic-name" placeholder="Production analyst" required></div>
+                <div class="form-group"><label for="aic-model">Model</label><input id="aic-model" list="aeModels"><datalist id="aeModels"></datalist></div>
+                <div class="form-group ae-wide" id="aeKeyGroup"><label for="aic-key">API key</label><input id="aic-key" type="password" placeholder="Paste the key"><small class="ae-hint" id="aeKeyHint"></small></div>
+                <div class="form-group ae-wide" id="aeBaseGroup"><label for="aic-base">Base URL</label><input id="aic-base"></div>
+                <div class="form-group ae-wide"><label for="aic-account">Account label</label><input id="aic-account" maxlength="60" placeholder="e.g. work, personal, team key"><small class="ae-hint">Tells several accounts of the same provider apart in usage and in the chat.</small></div>
               </div>
-              <div class="form-group"><label>API Key</label><input id="aic-key" type="password" placeholder="sk-... or leave blank for Ollama"></div>
-              <div class="form-group"><label>Base URL (optional)</label><input id="aic-base" placeholder="https://api.openai.com/v1"></div>
-              <div class="form-group"><label>Model</label><input id="aic-model" placeholder="gpt-4o-mini"></div>
-              <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin:8px 0">
-                <input type="checkbox" id="aic-default"> Default provider
-              </label>
-              <label style="display:flex;gap:8px;align-items:center;font-size:12px">
-                <input type="checkbox" id="aic-enabled" checked> Enabled
-              </label>
-              <div style="display:flex;gap:8px;margin-top:14px">
-                <button type="submit" class="btn-primary">Save Provider</button>
-                <button type="button" class="btn-sm" id="aic-testBtn">Test Connection</button>
+              <fieldset class="ae-agent" id="aeAgent" hidden>
+                <legend id="aeAgentTitle">Agent</legend>
+                <p class="ae-hint" id="aeAgentHint"></p>
+                <div class="ae-fields">
+                  <div class="form-group" id="aeBinGroup"><label for="aic-bin">CLI path</label><input id="aic-bin" spellcheck="false" placeholder="claude"></div>
+                  <div class="form-group" id="aeHomeGroup"><label for="aic-home" id="aeHomeLabel">Account folder</label><input id="aic-home" spellcheck="false" placeholder="default sign-in"></div>
+                  <div class="form-group" id="aeTurnsGroup"><label for="aic-turns">Max agent turns</label><input id="aic-turns" type="number" min="1" max="50" value="6"></div>
+                  <div class="form-group"><label for="aic-timeout">Timeout (seconds)</label><input id="aic-timeout" type="number" min="5" max="1800" value="180"></div>
+                  <div class="form-group ae-wide" id="aeCapsGroup"><label>What the agent may do inside Symbiote</label><div class="ae-caps" id="aeCaps" role="group" aria-label="Agent capabilities"></div><small class="ae-hint">The agent signs in to <code>symbiote mcp</code> as its own service user with only these capabilities, never with your session. Shell, file and web tools are switched off.</small></div>
+                </div>
+              </fieldset>
+              <details class="ae-limits" id="aeLimits">
+                <summary><span>Limits and budget</span><small id="aeLimitsSummary">no limits</small></summary>
+                <div class="ae-limits-body">
+                  <label class="check"><input type="checkbox" class="switch" id="lim-enforce" checked> Enforce these limits</label>
+                  <div class="ae-lgrid">
+                    <div class="form-group ae-span2"><label for="lim-models">Allowed models</label><input id="lim-models" spellcheck="false" placeholder="any model (comma separated to restrict)"></div>
+                    <div class="form-group"><label for="lim-maxtok">Max tokens / request</label><input id="lim-maxtok" type="number" min="1" placeholder="no cap"></div>
+                    <div class="form-group"><label for="lim-rpm">Requests / minute</label><input id="lim-rpm" type="number" min="1" placeholder="no cap"></div>
+                    <div class="form-group"><label for="lim-day">Daily tokens (in + out)</label><input id="lim-day" type="number" min="1" placeholder="no cap"></div>
+                    <div class="form-group"><label for="lim-day-in">Daily input</label><input id="lim-day-in" type="number" min="1" placeholder="no cap"></div>
+                    <div class="form-group"><label for="lim-day-out">Daily output</label><input id="lim-day-out" type="number" min="1" placeholder="no cap"></div>
+                    <div class="form-group"><label for="lim-cost">Daily cost cap ($)</label><input id="lim-cost" type="number" min="0" step="0.01" placeholder="no cap"></div>
+                    <div class="form-group"><label for="lim-month">Monthly tokens (in + out)</label><input id="lim-month" type="number" min="1" placeholder="no cap"></div>
+                    <div class="form-group"><label for="lim-month-in">Monthly input</label><input id="lim-month-in" type="number" min="1" placeholder="no cap"></div>
+                    <div class="form-group"><label for="lim-month-out">Monthly output</label><input id="lim-month-out" type="number" min="1" placeholder="no cap"></div>
+                  </div>
+                  <div class="ae-prices">
+                    <div class="ae-prices-head"><b>Prices per million tokens</b><button type="button" class="btn-xs" id="limAddPrice">Add model</button></div>
+                    <div id="limPrices" class="ae-prices-rows"></div>
+                    <small class="ae-hint">Used for the cost cap when the provider does not report cost. Use <code>*</code> for every other model.</small>
+                  </div>
+                </div>
+              </details>
+              <div class="ae-switches">
+                <label class="check"><input type="checkbox" class="switch" id="aic-enabled" checked> Enabled</label>
+                <label class="check"><input type="checkbox" class="switch" id="aic-default"> Use as default</label>
+              </div>
+              <div class="ae-actions">
+                <button type="submit" class="btn-primary" id="aeSave">Save provider</button>
+                <button type="button" class="btn-sm" id="aic-testBtn">Test connection</button>
+                <span id="aic-testResult" class="ae-result" role="status"></span>
               </div>
             </form>
-            <div id="aic-testResult" style="margin-top:12px;font-size:12px"></div>
           </div>
-          <div class="card" style="padding:16px;">
-            <h4 class="theme-panel-title"><i class="fas fa-bolt"></i> Live Log Analysis</h4>
-            <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin:10px 0">
-              <input type="checkbox" id="aic-liveLogs" checked> Auto-analyze suspicious logs with AI
-            </label>
-            <div class="form-group"><label>Slow request threshold (ms)</label><input type="number" id="aic-slowMs" value="2000"></div>
-            <p style="font-size:11px;color:var(--text-dim)">Triggers on 4xx/5xx, slow responses, and attack patterns in body.</p>
-            <h4 class="theme-panel-title" style="margin-top:20px">AI Playground</h4>
-            <textarea id="aic-playground" style="width:100%;height:80px;font-family:var(--mono);font-size:11px" placeholder="Ask the AI analyst anything..."></textarea>
-            <button class="btn-accent" id="aic-playBtn" style="margin-top:8px"><i class="fas fa-paper-plane"></i> Send</button>
-            <pre id="aic-playOut" style="margin-top:10px;font-size:11px;max-height:180px;overflow:auto;background:var(--surface-sub);padding:10px;border-radius:6px"></pre>
+
+          <div class="ae-side">
+            <div class="card ae-panel">
+              <h4 class="theme-panel-title">Configured providers</h4>
+              <div id="aiConfigsList" class="ae-list"></div>
+            </div>
+            <div class="card ae-panel">
+              <div class="ae-head"><h4 class="theme-panel-title">Connected agents</h4><button type="button" class="btn-xs" id="aeAgentsRefresh">Refresh</button></div>
+              <div id="aeAgentsList" class="ae-agents"></div>
+            </div>
+            <div class="card ae-panel">
+              <h4 class="theme-panel-title">Chat limits per user</h4>
+              <div class="ae-fields">
+                <div class="form-group"><label for="aeUserTokens">Tokens / user / day</label><input id="aeUserTokens" type="number" min="1" placeholder="unlimited"></div>
+                <div class="form-group"><label for="aeUserRequests">Requests / user / day</label><input id="aeUserRequests" type="number" min="1" placeholder="unlimited"></div>
+              </div>
+              <div class="ae-inline"><button type="button" class="btn-sm" id="aeUserSave">Save</button><span class="ae-result" id="aeUserResult" role="status"></span></div>
+            </div>
+            <div class="card ae-panel">
+              <h4 class="theme-panel-title">Request analysis</h4>
+              <div class="form-group"><label for="aic-slowMs">Analyze requests slower than (ms)</label><input type="number" id="aic-slowMs" value="2000" min="100" step="100"></div>
+              <p class="ae-hint">Requests are also sent for analysis when they return 4xx/5xx or carry attack patterns in the body.</p>
+            </div>
           </div>
         </div>
-        <div class="card" style="padding:16px;margin-top:16px">
-          <h4 class="theme-panel-title">Configured Providers</h4>
-          <div id="aiConfigsList"></div>
+
+        <div class="card ae-panel">
+          <div class="ae-head"><h4 class="theme-panel-title">Usage</h4><small class="ae-hint" id="aeUsageNote">today and this month, per provider</small></div>
+          <div id="aeUsage" class="ae-usage"></div>
+        </div>
+
+        <div class="card ae-panel">
+          <h4 class="theme-panel-title">Playground</h4>
+          <div class="ae-play">
+            <textarea id="aic-playground" rows="3" placeholder="Ask the default provider anything, e.g. explain a request log or a CVE"></textarea>
+            <button class="btn-accent" id="aic-playBtn"><i class="fas fa-paper-plane"></i> Send</button>
+          </div>
+          <pre id="aic-playOut" class="ae-out" hidden></pre>
         </div>
       </section>
 
-      <!-- ==================== PAGE: REQUEST LOGS ==================== -->
       <section class="page" id="page-logs">
         <div class="card" style="padding: 12px 16px;">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
@@ -726,10 +943,8 @@
         </div>
       </section>
 
-      <!-- ==================== PAGE: AI SANDBOX ==================== -->
       <section class="page" id="page-analyze">
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
-          <!-- Request Payload inputs -->
           <div class="card">
             <h4 class="theme-panel-title" style="margin-bottom: 16px; font-size: 11px;"><i class="fas fa-microscope" style="color: var(--primary);"></i> Configure Sandbox Transaction</h4>
             <form id="analyzeForm">
@@ -797,7 +1012,6 @@
             </form>
           </div>
 
-          <!-- Evaluation Results -->
           <div class="card" style="display: flex; flex-direction: column;">
             <h4 class="theme-panel-title" style="margin-bottom: 16px; font-size: 11px;"><i class="fas fa-square-poll-vertical" style="color: var(--accent);"></i> Real-time Telemetry Evaluation</h4>
             
@@ -809,9 +1023,7 @@
           </div>
         </div>
       </section>
-      <!-- ==================== PAGE: POLICIES ==================== -->
       <section class="page" id="page-policies">
-        <!-- Search & Custom Policy Actions -->
         <div style="display: flex; gap: 10px; margin-bottom: 16px; align-items: center;">
           <div class="filter-bar" style="flex: 1; margin-bottom: 0;">
             <i class="fas fa-filter"></i>
@@ -829,7 +1041,6 @@
             <span>Policy Status</span>
           </div>
           <div id="policiesGrid" class="pb-table-body">
-            <!-- Populated by JS -->
             <div class="empty-state">
               <i class="fas fa-user-shield"></i>
               <p>Syncing system firewall policies...</p>
@@ -838,7 +1049,40 @@
         </div>
       </section>
 
-      <!-- Team / User management (admin only) -->
+      <section class="page" id="page-settings">
+        <div class="card" style="padding:16px;max-width:720px;">
+          <h4 class="theme-panel-title"><i class="fas fa-sliders"></i> Interface</h4>
+          <div class="set-row">
+            <div><strong>Boot animation</strong><small>Purple ASCII intro when the dashboard opens. Any key or click skips it.</small></div>
+            <select id="setBootIntro">
+              <option value="always">Every time</option>
+              <option value="session">Once per session</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <div><strong>Motion</strong><small>Entrance animation and page transitions.</small></div>
+            <label class="check"><input type="checkbox" class="switch" id="setMotion" checked> Enabled</label>
+          </div>
+          <div class="set-row">
+            <div><strong>ASCII background</strong><small>Live purple ASCII field behind the console.</small></div>
+            <label class="check"><input type="checkbox" class="switch" id="setBackdrop" checked> Enabled</label>
+          </div>
+          <div class="set-row">
+            <div><strong>Preview</strong><small>Play the boot animation now.</small></div>
+            <button type="button" class="btn-sm" id="setReplayIntro"><i class="fas fa-play"></i> Replay intro</button>
+          </div>
+          <p id="setReducedNote" hidden style="font-size:11px;color:var(--text-dim);margin-top:10px">Your system asks for reduced motion, so animations stay off regardless of these settings.</p>
+        </div>
+        <div class="card about-card" style="padding:16px;max-width:720px;margin-top:16px;">
+          <h4 class="theme-panel-title"><i class="fas fa-circle-info"></i> About</h4>
+          <div class="set-row">
+            <div><strong>Symbiote</strong><small>Self-hosted security console with a Rust core.</small></div>
+            <button type="button" class="sym-version" data-version-tap>v<span data-version>…</span></button>
+          </div>
+        </div>
+      </section>
+
       <section class="page" id="page-users">
         <div class="page-header">
           <h3>Team Members</h3>
@@ -863,7 +1107,6 @@
     </div>
   </main>
 
-  <!-- User modal -->
   <div class="pb-drawer-backdrop" id="userModalBackdrop" style="display:none"></div>
   <div id="userModal" style="display:none;position:fixed;inset:0;z-index:2000;align-items:center;justify-content:center;padding:24px">
     <div class="login-card" style="max-width:400px;width:100%;margin:auto;position:relative;z-index:2001">
@@ -891,7 +1134,7 @@
           <input type="password" id="uf-password" minlength="8" placeholder="Min. 8 characters">
         </div>
         <div class="form-group" style="margin-bottom:16px;display:none" id="uf-active-group">
-          <label><input type="checkbox" id="uf-active" checked> Active account</label>
+          <label class="check"><input type="checkbox" class="switch" id="uf-active" checked> Active account</label>
         </div>
         <div style="display:flex;gap:8px;justify-content:flex-end">
           <button type="button" class="btn-sm" id="userModalCancel">Cancel</button>
@@ -901,7 +1144,6 @@
     </div>
   </div>
 
-  <!-- ==================== PREMIUM FEATURE: POCKETBASE SLIDE-OUT RECORD DRAWER ==================== -->
   <div class="pb-drawer-backdrop" id="pbDrawerBackdrop"></div>
   <div class="pb-drawer" id="pbDrawer">
     <div class="pb-drawer-header">
@@ -912,7 +1154,6 @@
     </div>
     
     <div class="pb-drawer-content" id="pbDrawerContent">
-      <!-- Dynamic populated -->
     </div>
     
     <div class="pb-drawer-footer">
@@ -923,10 +1164,17 @@
 
   <script src="ui-feedback.js"></script>
   <script src="api-client.js"></script>
-  <script src="globe.js"></script>
+  <script type="module" src="globe3d.js"></script>
+  <script src="dbguard.js"></script>
+  <script src="requests.js"></script>
+  <script src="defense.js"></script>
+  <script src="infra.js"></script>
+  <script src="command-center.js"></script>
   <script src="app.js"></script>
   <script src="soc-app.js"></script>
   <script src="ai-console.js"></script>
   <script src="route-monitor.js"></script>
+  <script src="assistant.js"></script>
+  <script src="easter.js"></script>
 </body>
 </html>

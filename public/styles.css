@@ -1,5 +1,4 @@
 :root {
-  /* PocketBase Style Theme Variables - Default Charcoal Dark */
   --bg: #0f1012;
   --bg-sub: #161719;
   --surface: #1a1c20;
@@ -11,13 +10,11 @@
   --text-muted: #9ca3af;
   --text-dim: #6b7280;
   
-  /* Brand Accent Colors */
-  --primary: #1e88e5; /* PocketBase Blue */
+  --primary: #1e88e5;
   --primary-glow: rgba(30, 136, 229, 0.15);
-  --accent: #ffb300; /* PocketBase Orange/Amber */
+  --accent: #ffb300;
   --accent-glow: rgba(255, 179, 0, 0.15);
   
-  /* Severity / Status Colors */
   --green: #10b981;
   --green-glow: rgba(16, 185, 129, 0.12);
   --yellow: #f59e0b;
@@ -36,7 +33,6 @@
   --mono: 'JetBrains Mono', monospace;
 }
 
-/* Light Theme Overrides - PocketBase Classic Light */
 [data-theme="light"] {
   --bg: #f6f8fa;
   --bg-sub: #ffffff;
@@ -53,7 +49,6 @@
   --accent-glow: rgba(255, 179, 0, 0.1);
 }
 
-/* Base Reset */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   font-family: var(--font);
@@ -66,7 +61,6 @@ body {
   line-height: 1.5;
 }
 
-/* Sidebar Layout */
 .sidebar {
   width: var(--sidebar-w);
   height: 100vh;
@@ -210,7 +204,6 @@ body {
 .status-dot.green { background: var(--green); box-shadow: 0 0 4px var(--green); }
 .status-dot.red { background: var(--red); box-shadow: 0 0 4px var(--red); }
 
-/* Main Section */
 .main {
   flex: 1;
   display: flex;
@@ -242,7 +235,6 @@ body {
   gap: 8px;
 }
 
-/* Page Content */
 .content {
   flex: 1;
   padding: 24px;
@@ -252,12 +244,10 @@ body {
   gap: 20px;
 }
 
-/* Page Animations */
 .page { display: none; }
 .page.active { display: block; animation: pbFadeIn 0.15s ease-out; }
 @keyframes pbFadeIn { from { opacity: 0; } to { opacity: 1; } }
 
-/* Cards & Layout */
 .card {
   background: var(--bg-sub);
   border: 1px solid var(--border);
@@ -272,7 +262,6 @@ body {
   gap: 16px;
 }
 
-/* KPIs */
 .kpi-card {
   background: var(--bg-sub);
   border: 1px solid var(--border);
@@ -316,7 +305,6 @@ body {
   font-family: var(--mono);
 }
 
-/* PocketBase Table Redesign */
 .pb-table-wrapper {
   background: var(--bg-sub);
   border: 1px solid var(--border);
@@ -362,22 +350,18 @@ body {
   background: var(--surface);
 }
 
-/* Table Col Setup (Profiles) */
 .cols-profiles {
   grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1.5fr;
 }
 
-/* Table Col Setup (Threats) */
 .cols-threats {
   grid-template-columns: 1.5fr 1fr 2fr 1fr 1fr;
 }
 
-/* Table Col Setup (Logs) */
 .cols-logs {
   grid-template-columns: 0.8fr 3fr 0.8fr 1.2fr 1.5fr;
 }
 
-/* PocketBase Filter / Search Bar */
 .filter-bar {
   display: flex;
   align-items: center;
@@ -407,7 +391,6 @@ body {
   outline: none;
 }
 
-/* Buttons */
 button, .btn {
   font-family: var(--font);
   font-size: 12px;
@@ -478,7 +461,6 @@ button:active {
   border-radius: var(--radius-sm);
 }
 
-/* Inputs & Form Controls */
 .form-group {
   display: flex;
   flex-direction: column;
@@ -516,7 +498,6 @@ input::placeholder, textarea::placeholder {
   color: var(--text-dim);
 }
 
-/* Checkbox Toggle Switch (PocketBase style) */
 .toggle-switch {
   width: 32px;
   height: 18px;
@@ -558,7 +539,6 @@ input::placeholder, textarea::placeholder {
   cursor: pointer;
 }
 
-/* Badge System */
 .badge {
   padding: 2px 8px;
   border-radius: 12px;
@@ -576,7 +556,6 @@ input::placeholder, textarea::placeholder {
 .badge-red { background: var(--red-glow); color: var(--red); border-color: rgba(239, 68, 68, 0.2); }
 .badge-blue { background: var(--primary-glow); color: var(--primary); border-color: rgba(30, 136, 229, 0.2); }
 
-/* Details Slide-out Drawer (Signature PocketBase Feature) */
 .pb-drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -661,7 +640,6 @@ input::placeholder, textarea::placeholder {
   background: var(--surface);
 }
 
-/* Drawer / Record Details Components */
 .field-box {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -689,7 +667,6 @@ input::placeholder, textarea::placeholder {
   font-size: 11px;
 }
 
-/* DNA Key-Value Display Rows */
 .dna-row {
   display: flex;
   justify-content: space-between;
@@ -727,7 +704,6 @@ input::placeholder, textarea::placeholder {
   word-break: break-all;
 }
 
-/* AI Explanation Panel (PocketBase Style) */
 .ai-explanation {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -776,7 +752,6 @@ input::placeholder, textarea::placeholder {
   font-weight: bold;
 }
 
-/* Log formatting */
 .log-method {
   font-weight: 700;
   font-size: 10px;
@@ -799,7 +774,6 @@ input::placeholder, textarea::placeholder {
 .log-status.status-4 { color: var(--orange); }
 .log-status.status-5 { color: var(--red); }
 
-/* Theme Customizer & Presets in PocketBase panel style */
 .theme-customizer {
   position: fixed;
   right: 24px;
@@ -878,7 +852,6 @@ input::placeholder, textarea::placeholder {
   transform: scale(1.1);
 }
 
-/* Empty State Styling */
 .empty-state {
   text-align: center;
   padding: 40px 20px;
@@ -897,13 +870,11 @@ input::placeholder, textarea::placeholder {
   margin-bottom: 4px;
 }
 
-/* Scrollbars styling */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--border-focus); }
 
-/* Data Sources Custom Cards */
 .source-item {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -967,7 +938,6 @@ input::placeholder, textarea::placeholder {
   justify-content: flex-end;
 }
 
-/* Active Monitoring Job card */
 .job-item {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1007,7 +977,6 @@ input::placeholder, textarea::placeholder {
   font-family: var(--mono);
 }
 
-/* Scan results items */
 .scan-table-row {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1073,7 +1042,6 @@ input::placeholder, textarea::placeholder {
   font-weight: 600;
 }
 
-/* Toggle Switch Style */
 .toggle-switch {
   position: relative;
   width: 36px;
@@ -1108,10 +1076,6 @@ input::placeholder, textarea::placeholder {
   background: var(--surface);
 }
 
-
-/* ═══════════════════════════════════════════════════════════════════════
-   Route Monitor Styles
-   ═══════════════════════════════════════════════════════════════════════ */
 
 .tab-btn {
   padding: 0.75rem 1.25rem;
@@ -1201,7 +1165,6 @@ input::placeholder, textarea::placeholder {
   border-bottom: none;
 }
 
-/* Badge variants */
 .badge-success {
   background: var(--green);
   color: white;
@@ -1251,7 +1214,3 @@ input::placeholder, textarea::placeholder {
   font-weight: 600;
   display: inline-block;
 }
-
-/* ═══════════════════════════════════════════════════════════════════════
-   End Route Monitor Styles
-   ═══════════════════════════════════════════════════════════════════════ */

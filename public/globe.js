@@ -1,7 +1,3 @@
-/**
- * Nomisoft-style realtime visitors map — D3 Mercator SVG + animated routes.
- * @see https://github.com/nomisoft/rtwv-map
- */
 (function () {
   'use strict';
 

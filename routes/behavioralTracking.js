@@ -1,13 +1,8 @@
-/**
- * Behavioral Tracking Route — in-memory implementation (no DB required).
- * Uses the threat detection service for profile-based tracking.
- */
 const express = require('express');
 const router = express.Router();
 const threatDetectionService = require('../services/threatDetectionService');
 const profileStore = require('../core/profileStore');
 
-// Track an activity and run analysis
 router.post('/track', async (req, res, next) => {
   try {
     const { accountId, userId, activityType, ipAddress, userAgent,
@@ -32,7 +27,6 @@ router.post('/track', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Get activity history for a profile key
 router.get('/history/:userId', async (req, res, next) => {
   try {
     const key = `${req.query.accountId || 'default'}::${req.params.userId}`;
@@ -41,7 +35,6 @@ router.get('/history/:userId', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Stats for a profile
 router.get('/stats/:userId', async (req, res, next) => {
   try {
     const key = `${req.query.accountId || 'default'}::${req.params.userId}`;

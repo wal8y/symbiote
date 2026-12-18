@@ -72,7 +72,7 @@ const AccountActivity = sequelize.define('AccountActivity', {
   }
 }, {
   tableName: 'account_activities',
-  timestamps: false, // Using timestamp field instead
+  timestamps: false,
   createdAt: false,
   updatedAt: false,
   indexes: [

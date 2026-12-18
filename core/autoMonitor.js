@@ -1,14 +1,3 @@
-/**
- * AutoMonitor — Continuously polls connected data sources and feeds new rows
- * into the BehavioralDNA anomaly engine automatically.
- *
- * Each monitored table is polled on an interval. New rows since the last
- * poll are normalized using the column mapping discovered by DbScanner and
- * submitted to ThreatDetectionService.
- *
- * Redis sources subscribe to keyspace notifications (or poll sorted sets).
- */
-
 const EventEmitter = require('events');
 const dbConnector = require('./dbConnector');
 
@@ -17,16 +6,14 @@ const POLL_INTERVAL_MS = parseInt(process.env.MONITOR_POLL_MS || '10000', 10);
 class AutoMonitor extends EventEmitter {
   constructor() {
     super();
-    /** @type {Map<string, MonitorJob>} */
-    this._jobs = new Map(); // jobId → { sourceId, table, timer, state }
-    this._threatService = null; // injected lazily to avoid circular dep
-    this._stats = new Map(); // jobId → { processed, threats, lastPoll }
+    this._jobs = new Map();
+    this._threatService = null;
+    this._stats = new Map();
   }
 
   get threatService() {
     if (!this._threatService) {
       this._threatService = require('./services/threatDetectionService');
-      // Handle the path from core/ back to services/
       if (!this._threatService) {
         this._threatService = require('../services/threatDetectionService');
       }
@@ -34,14 +21,6 @@ class AutoMonitor extends EventEmitter {
     return this._threatService;
   }
 
-  // ── Public API ─────────────────────────────────────────────────────────────
-
-  /**
-   * Start monitoring a table from a connected source using a scan result's monitorConfig.
-   * @param {string} sourceId
-   * @param {object} monitorConfig - { table, mapping, enabled }
-   * @param {object} options - { pollIntervalMs, batchSize, enabled }
-   */
   startJob(sourceId, monitorConfig, options = {}) {
     const jobId = `${sourceId}::${monitorConfig.table}`;
     if (this._jobs.has(jobId)) this.stopJob(jobId);
@@ -64,9 +43,8 @@ class AutoMonitor extends EventEmitter {
       type: source.type,
       pollMs,
       batchSize,
-      // State
       lastId: options.startFromId || null,
-      lastTs: options.startFromTs || new Date(Date.now() - 5 * 60 * 1000).toISOString(), // last 5min on start
+      lastTs: options.startFromTs || new Date(Date.now() - 5 * 60 * 1000).toISOString(),
       timer: null,
       running: false,
       paused: false,
@@ -79,7 +57,6 @@ class AutoMonitor extends EventEmitter {
     this._jobs.set(jobId, job);
     this.emit('job:started', { jobId, sourceId, table: monitorConfig.table });
 
-    // Immediate first poll
     setImmediate(() => this._poll(job));
 
     return jobId;
@@ -118,8 +95,6 @@ class AutoMonitor extends EventEmitter {
   getAllJobStatuses() {
     return [...this._jobs.keys()].map(id => this.getJobStatus(id));
   }
-
-  // ── Polling ────────────────────────────────────────────────────────────────
 
   async _poll(job) {
     if (job.paused || job.running) return;
@@ -160,8 +135,6 @@ class AutoMonitor extends EventEmitter {
       job.running = false;
     }
   }
-
-  // ── DB-specific poll implementations ──────────────────────────────────────
 
   async _pollPg(job) {
     const pool = dbConnector.getRawConn(job.sourceId);
@@ -206,12 +179,11 @@ class AutoMonitor extends EventEmitter {
     const conn = dbConnector.getRawConn(job.sourceId);
     const tsCol = job.mapping.timestamp;
 
-    // Build filter: ts_received > lastTs OR exists _seen (new users)
     const filter = {};
     if (tsCol) {
       filter.$or = [
         { [tsCol]: { $gt: new Date(job.lastTs) } },
-        { _seen: { $exists: false } }, // New users
+        { _seen: { $exists: false } },
       ];
     }
 
@@ -221,7 +193,6 @@ class AutoMonitor extends EventEmitter {
       .limit(job.batchSize)
       .toArray();
 
-    // Mark seen (prevent duplicates on next poll)
     if (docs.length && tsCol) {
       const ids = docs.map(d => d._id);
       await conn.collection(job.table).updateMany(
@@ -240,7 +211,6 @@ class AutoMonitor extends EventEmitter {
     const sql = job.mapping.query || job.mapping.sql;
     if (!sql) return [];
 
-    // Dynamic SQL: fill placeholder from lastTs
     const q = sql
       .replace(/:lastTs/g, `'${job.lastTs}'`)
       .replace(/:batchSize/g, job.batchSize)
@@ -249,7 +219,6 @@ class AutoMonitor extends EventEmitter {
 
     const { rows } = await client.query(q);
 
-    // Update lastTs if timestamp column exists
     if (rows.length && job.mapping.timestamp) {
       const tsCol = job.mapping.timestamp;
       job.lastTs = rows[rows.length - 1][tsCol];
@@ -260,11 +229,9 @@ class AutoMonitor extends EventEmitter {
 
 
   async _pollRedis(job) {
-    // For Redis we poll recently-seen keys via SCAN + check TTL changes
     const client = dbConnector.getRawConn(job.sourceId);
     const rows = [];
 
-    // Scan for session/user keys modified recently (heuristic: TTL < original TTL)
     let cursor = '0';
     let scanned = 0;
     do {
@@ -290,8 +257,6 @@ class AutoMonitor extends EventEmitter {
     return rows;
   }
 
-  // ── Row normalization ──────────────────────────────────────────────────────
-
   _normalizeRow(row, mapping, sourceId, table) {
     const get = (field) => {
       const col = mapping[field];
@@ -307,7 +272,6 @@ class AutoMonitor extends EventEmitter {
     const status = get('status');
     const action = String(get('action') || 'db_event');
 
-    // Determine activity type
     let activityType = action;
     if (/login|signin|authenticate/i.test(action)) activityType = 'login';
     else if (/logout|signout/i.test(action)) activityType = 'logout';

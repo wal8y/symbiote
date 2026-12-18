@@ -2,15 +2,10 @@
 'use strict';
 const API = '/api';
 
-// ── State ─────────────────────────────────────────────────────────────────
-let currentPage = 'dashboard';
+let currentPage = 'chat';
 let threatFeedItems = [];
-let timelineData = { labels: [], critical: [], high: [], medium: [] };
-let timelineChart = null;
-let anomalyChart = null;
 let sseSource = null;
 
-// ── Venom theme (dark / light) ───────────────────────────────────────
 function getTheme() {
   return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 }
@@ -69,7 +64,6 @@ function initTheme() {
 window.setThemePreset = applyThemePreset;
 window.toggleTheme = toggleTheme;
 
-// ── Navigation ────────────────────────────────────────────────────────────
 function navigate(page) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -82,7 +76,7 @@ function navigate(page) {
     dashboard:'Overview', threats:'Reports', profiles:'Profiles',
     analyze:'AI Triage', logs:'Request Logs', routes:'Route Monitor', sources:'Data Sources', policies:'Security Policies',
     alerts:'Alert Queue', incidents:'Incidents', hunt:'Threat Hunt', mitre:'MITRE ATT&CK',
-    integrations:'Integrations', audit:'Audit Trail', users:'Team', globe:'Global Traffic',
+    integrations:'Integrations', audit:'Audit Trail', users:'Team', globe:'Global Traffic', settings:'Settings', chat:'Symbiote AI', databases:'Database Security', 'ai-settings':'AI Engine', requests:'Request Inspector', defense:'Active Defense', infra:'Infrastructure',
   };
   document.getElementById('topbarTitle').textContent = titles[page] || page;
   
@@ -157,7 +151,6 @@ function bindStaticControls() {
   });
 }
 
-// ── SSE Feed ──────────────────────────────────────────────────────────────
 function startSSE() {
   if (sseSource) sseSource.close();
   sseSource = new EventSource(`${API}/threats/feed`);
@@ -165,52 +158,20 @@ function startSSE() {
     try {
       const data = JSON.parse(e.data);
       updateKPIs(data);
-      updateTimeline(data);
       updateSidebarStatus(true);
     } catch (_) {}
   };
   sseSource.onerror = () => updateSidebarStatus(false);
 }
 
-// ── KPIs ──────────────────────────────────────────────────────────────────
 function updateKPIs(data) {
-  setText('kpiProfiles', fmt(data.totalProfiles));
-  setText('kpiThreats', fmt(data.globalStats?.totalThreats));
-  setText('kpiCritical', fmt(data.criticalProfiles));
-  setText('kpiRequests', fmt(data.globalStats?.totalRequests));
-  if (data.openAlerts != null) setText('kpiOpen', fmt(data.openAlerts));
   setText('threatBadge', data.globalStats?.totalThreats || 0);
 }
 
-function updateTimeline(data) {
-  const timeline = data.globalStats?.threatTimeline || [];
-  const counts = { critical: 0, high: 0, medium: 0 };
-  timeline.forEach(t => {
-    if (counts[t.severity] !== undefined) counts[t.severity]++;
-  });
-  const label = new Date().toLocaleTimeString();
-  timelineData.labels.push(label);
-  timelineData.critical.push(counts.critical);
-  timelineData.high.push(counts.high);
-  timelineData.medium.push(counts.medium);
-  if (timelineData.labels.length > 15) {
-    ['labels','critical','high','medium'].forEach(k => timelineData[k].shift());
-  }
-  if (timelineChart) timelineChart.update('none');
-  drawSpark(timelineData.critical);
-  const total = timelineData.critical.reduce((s, n) => s + n, 0)
-    + timelineData.high.reduce((s, n) => s + n, 0)
-    + timelineData.medium.reduce((s, n) => s + n, 0);
-  setText('sevTotal', total ? String(total) : '');
-
-  if (data.globalStats?.anomalyBreakdown) renderAnomalyBars(data.globalStats.anomalyBreakdown);
-}
-
-// ── Dashboard / Command Center ────────────────────────────────────────────
 async function loadClientTelemetry() {
   const dnaEl = document.getElementById('dnaDisplay');
   if (dnaEl && !dnaEl.dataset.loaded) {
-    dnaEl.innerHTML = '<div class="empty-state" style="padding:20px"><p>Reading this browser</p></div>';
+    dnaEl.innerHTML = '<p class="cc-dim">Reading this browser</p>';
   }
   await loadDNA();
   if (dnaEl) dnaEl.dataset.loaded = '1';
@@ -222,47 +183,7 @@ async function loadDashboard() {
 }
 
 async function loadCommandCenter() {
-  const dash = document.getElementById('page-dashboard');
-  if (dash) {
-    const loading = dash.querySelector('#recentThreats');
-    if (loading) loading.innerHTML = '<div class="empty-state" style="padding:10px"><p>Loading alerts</p></div>';
-  }
-
-  try {
-    const fetcher = window.apiFetch || defaultApiFetch;
-    const res = await fetcher('/api/soc/command-center');
-    const data = res.data;
-    if (!data) return;
-
-    const k = data.kpis || {};
-    const det = data.detectionStats || {};
-
-    setText('kpiOpen', fmt(k.openAlerts));
-    setText('kpiProfiles', fmt(k.activeProfiles ?? det.totalProfiles));
-    setText('kpiThreats', fmt(k.totalThreats ?? det.globalStats?.totalThreats));
-    setText('kpiCritical', fmt(k.criticalProfiles ?? det.criticalProfiles));
-    setText('kpiRequests', fmt(k.requestsAnalyzed ?? det.globalStats?.totalRequests));
-
-    const badge = document.getElementById('alertBadge');
-    if (badge) badge.textContent = k.openAlerts ?? 0;
-
-    renderDashboardAlerts(data.recentAlerts || []);
-
-    if (det.totalProfiles !== undefined) {
-      updateKPIs(det);
-      updateTimeline(det);
-    }
-
-    renderAnomalyBars(data.anomalyBreakdown);
-    renderHeat(data.volume);
-
-    updateSidebarStatus(true);
-  } catch (e) {
-    console.error('Command center load failed:', e);
-    renderDashboardAlerts([]);
-    await loadRecentThreatsFallback();
-    updateSidebarStatus(false);
-  }
+  if (window.CommandCenter?.refresh) await window.CommandCenter.refresh();
 }
 
 function defaultApiFetch(path, options = {}) {
@@ -279,35 +200,6 @@ function defaultApiFetch(path, options = {}) {
     }
     return data;
   });
-}
-
-function renderDashboardAlerts(alerts) {
-  const el = document.getElementById('recentThreats');
-  if (!el) return;
-  if (!alerts.length) {
-    el.innerHTML = '<div class="empty-state" style="padding:10px"><p>No alerts yet</p></div>';
-    return;
-  }
-  el.innerHTML = alerts.slice(0, 8).map((a) => {
-    const id = a.id || '';
-    const sev = a.severity || 'medium';
-    const title = (a.title || 'Alert').replace(/'/g, "\\'");
-    return `<div class="threat-item" style="padding:8px;cursor:pointer;border:1px solid var(--border);margin-bottom:4px" data-alert-id="${id}">
-      <span class="badge">${sev.toUpperCase()}</span>
-      <span style="font-size:12px;margin-left:8px">${(a.title || 'Alert').replace(/</g, '&lt;')}</span>
-    </div>`;
-  }).join('');
-}
-
-async function loadRecentThreatsFallback() {
-  try {
-    const fetcher = window.apiFetch || defaultApiFetch;
-    const d = await fetcher('/api/threats/events?limit=10&source=alerts');
-    renderDashboardAlerts(d.data || []);
-  } catch (_) {
-    const el = document.getElementById('recentThreats');
-    if (el) el.innerHTML = '<div class="empty-state" style="padding:10px"><p>Could not load alerts</p></div>';
-  }
 }
 
 async function loadDNA() {
@@ -331,7 +223,7 @@ async function loadDNA() {
           <div class="dna-row"><span class="dna-key">ip class</span><span class="dna-val">${f.ipClass || '?'}</span></div>
           <div class="dna-id">${dna.dnaObj.id || dna.dna || ''}</div>`;
       } else {
-        dnaEl.innerHTML = '<div class="empty-state" style="padding:16px"><p>DNA fingerprint unavailable</p></div>';
+        dnaEl.innerHTML = '<p class="cc-dim">DNA fingerprint unavailable</p>';
       }
     }
 
@@ -346,23 +238,18 @@ async function loadDNA() {
       }
       const badge = document.getElementById('riskLevelBadge');
       if (badge) {
-        badge.textContent = level.toUpperCase();
-        badge.className = `risk-level-badge level-${level}`;
+        badge.textContent = level;
+        badge.className = `cc-chip level-${level}`;
       }
     }
   } catch (e) {
     console.error('DNA load error', e);
     if (dnaEl) {
-      dnaEl.innerHTML = '<div class="empty-state" style="padding:16px;color:var(--red)"><p>Failed to load client telemetry</p></div>';
+      dnaEl.innerHTML = '<p class="cc-dim">Failed to load client telemetry</p>';
     }
   }
 }
 
-async function loadRecentThreats() {
-  await loadRecentThreatsFallback();
-}
-
-// ── Threat Feed Page ───────────────────────────────────────────────────────
 async function loadThreats() {
   const el = document.getElementById('threatFeed');
   try {
@@ -403,7 +290,6 @@ function buildFeedItem(ev) {
   return div;
 }
 
-// ── Profiles Page ─────────────────────────────────────────────────────────
 async function loadProfiles() {
   const el = document.getElementById('profilesGrid');
   try {
@@ -444,7 +330,6 @@ document.getElementById('threatSearch')?.addEventListener('input', function() {
   });
 });
 
-// ── Analyze Page ──────────────────────────────────────────────────────────
 document.getElementById('analyzeForm')?.addEventListener('submit', async e => {
   e.preventDefault();
   const btn = document.getElementById('analyzeBtn');
@@ -515,7 +400,6 @@ function renderAnalyzeResult(data, activity) {
       <div style="font-size:11px;color:var(--text3)">Profile key: ${esc(data.profileKey||'?')} · Requests: ${data.requestCount||0}</div>`;
 }
 
-// ── Logs Page ─────────────────────────────────────────────────────────────
 async function loadLogs() {
   const el = document.getElementById('logsTable');
   try {
@@ -552,7 +436,6 @@ document.getElementById('clearLogsBtn')?.addEventListener('click', async () => {
 });
 document.getElementById('logMethodFilter')?.addEventListener('change', loadLogs);
 
-// ── Plugins Page ──────────────────────────────────────────────────────────
 async function loadPlugins() {
   const el = document.getElementById('pluginsList');
   try {
@@ -582,7 +465,6 @@ document.querySelectorAll('.code-tab').forEach((tab) => {
   });
 });
 
-// ── Suspicious IP (optional UI) ───────────────────────────────────────────
 document.getElementById('markSuspiciousBtn')?.addEventListener('click', async () => {
   const level = document.getElementById('suspiciousLevel')?.value;
   await fetch(`${API}/threats/suspicious`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }) });
@@ -593,109 +475,6 @@ document.getElementById('clearSuspiciousBtn')?.addEventListener('click', async (
   loadDNA();
 });
 
-// ── Charts ────────────────────────────────────────────────────────────────
-function cssColor(name, fallback) {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-}
-
-function renderAnomalyBars(bd) {
-  const el = document.getElementById('anomalyBars');
-  if (!el) return;
-  const entries = Object.entries(bd || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  if (!entries.length) {
-    el.innerHTML = '<p class="ops-empty">No anomalies recorded</p>';
-    return;
-  }
-  const max = Math.max(...entries.map(([, n]) => n), 1);
-  el.innerHTML = entries.map(([name, count]) => `
-    <div class="sev-row">
-      <span>${String(name).replace(/_/g, ' ').replace(/[&<>]/g, '')}</span>
-      <span class="sev-track"><i style="width:${Math.round((count / max) * 100)}%"></i></span>
-      <span class="mono">${count}</span>
-    </div>
-  `).join('');
-}
-
-function renderHeat(hours) {
-  const el = document.getElementById('volumeHeat');
-  if (!el) return;
-  const list = Array.isArray(hours) ? hours : [];
-  if (!list.length) {
-    el.innerHTML = '<p class="ops-empty">No alert history</p>';
-    return;
-  }
-  const days = new Map();
-  list.forEach((bucket) => {
-    const day = String(bucket.t || '').slice(0, 10);
-    if (!day) return;
-    if (!days.has(day)) days.set(day, { counts: Array(24).fill(0), critical: Array(24).fill(false) });
-    const row = days.get(day);
-    const hour = Number(bucket.hour);
-    if (hour < 0 || hour > 23) return;
-    const total = (bucket.critical || 0) + (bucket.high || 0) + (bucket.medium || 0) + (bucket.low || 0) + (bucket.info || 0);
-    row.counts[hour] += total;
-    if (bucket.critical) row.critical[hour] = true;
-  });
-  let max = 1;
-  days.forEach((row) => row.counts.forEach((n) => { if (n > max) max = n; }));
-  const hourMarks = Array.from({ length: 24 }, (_, hour) => (hour % 6 === 0 ? String(hour).padStart(2, '0') : ''));
-  const body = [...days.entries()].map(([day, row]) => {
-    const cells = row.counts.map((count, hour) => {
-      const weight = count ? Math.max(0.18, count / max) : 0;
-      const crit = row.critical[hour] ? ' heat-crit' : '';
-      const title = count ? `${day} ${String(hour).padStart(2, '0')}:00 UTC · ${count}` : `${day} ${String(hour).padStart(2, '0')}:00 UTC`;
-      return `<i class="heat-cell${crit}" style="--w:${weight}" title="${title}"></i>`;
-    }).join('');
-    return `<div class="heat-row"><span class="mono">${day.slice(5)}</span>${cells}</div>`;
-  }).join('');
-  el.innerHTML = `<div class="heat-row heat-hours"><span></span>${hourMarks.map((mark) => `<span>${mark}</span>`).join('')}</div>${body}`;
-}
-
-function drawSpark(series) {
-  const svg = document.getElementById('sevSpark');
-  if (!svg) return;
-  const values = series.length ? series : [0];
-  const max = Math.max(...values, 1);
-  const step = values.length > 1 ? 120 / (values.length - 1) : 120;
-  const points = values.map((n, i) => `${(i * step).toFixed(1)},${(26 - (n / max) * 22).toFixed(1)}`).join(' ');
-  svg.innerHTML = `<polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
-}
-
-function initCharts() {
-  const canvas = document.getElementById('timelineChart');
-  if (!canvas || !window.Chart) return;
-  const muted = cssColor('--text-dim', '#94a3b8');
-  const grid = cssColor('--border', '#334155');
-  timelineChart = new Chart(canvas.getContext('2d'), {
-    type: 'bar',
-    data: {
-      labels: timelineData.labels,
-      datasets: [
-        { label: 'Critical', data: timelineData.critical, backgroundColor: cssColor('--red', '#f87171'), stack: 'sev', borderWidth: 0 },
-        { label: 'High', data: timelineData.high, backgroundColor: cssColor('--orange', '#fb923c'), stack: 'sev', borderWidth: 0 },
-        { label: 'Medium', data: timelineData.medium, backgroundColor: cssColor('--yellow', '#fbbf24'), stack: 'sev', borderWidth: 0 },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: false,
-      plugins: {
-        legend: { position: 'bottom', labels: { color: muted, boxWidth: 8, boxHeight: 8, font: { size: 11 }, padding: 12 } },
-        tooltip: { mode: 'index', intersect: false },
-      },
-      scales: {
-        x: { stacked: true, grid: { display: false }, ticks: { color: muted, font: { size: 10 }, maxTicksLimit: 8 } },
-        y: { stacked: true, beginAtZero: true, grid: { color: grid }, ticks: { color: muted, font: { size: 10 }, precision: 0 } },
-      },
-    },
-  });
-  renderAnomalyBars({});
-  renderHeat([]);
-}
-
-// ── Sidebar status ─────────────────────────────────────────────────────────
 function updateSidebarStatus(ok) {
   const dot = document.getElementById('sidebarDot');
   const txt = document.getElementById('sidebarStatus');
@@ -715,7 +494,6 @@ async function checkAIStatus() {
   } catch (_) {}
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────
 function setText(id, v) { const el=document.getElementById(id); if(el) el.textContent = v??'—'; }
 function fmt(n) { if (n==null||n===undefined) return '—'; return Number(n).toLocaleString(); }
 function timeAgo(ts) {
@@ -733,7 +511,6 @@ function scoreColor(score) {
   return 'var(--green)';
 }
 
-// ── Team / user management (admin) ─────────────────────────────────────────
 let userMgmtBound = false;
 
 function bindUserManagement() {
@@ -843,7 +620,6 @@ function esc(s) {
   return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-// ── Boot ──────────────────────────────────────────────────────────────────
 async function bootApp() {
   initTheme();
   bindStaticControls();
@@ -886,7 +662,6 @@ async function bootApp() {
     window.location.href = '/login.html';
   });
 
-  try { initCharts(); } catch (e) { console.warn('Charts init:', e.message); }
   window.Globe?.start?.();
   startSSE();
   checkAIStatus();
@@ -898,7 +673,6 @@ async function bootApp() {
   window.loadDashboard = loadDashboard;
   window.loadClientTelemetry = loadClientTelemetry;
   window.loadCommandCenter = loadCommandCenter;
-  window.renderDashboardAlerts = renderDashboardAlerts;
   window.navigate = navigate;
 }
 
@@ -909,9 +683,6 @@ if (document.readyState === 'loading') {
 }
 })();
 
-// ═══════════════════════════════════════════════════════════════════
-// DATA SOURCES MODULE
-// ═══════════════════════════════════════════════════════════════════
 (function() {
   let _activeScanSourceId = null;
   let _sourceSSE = null;
@@ -1200,7 +971,6 @@ if (document.readyState === 'loading') {
     }
   }
 
-  // ── Scan ───────────────────────────────────────────────────────────
   window.scanSource = async function(sourceId) {
     _activeScanSourceId = sourceId;
     const card = document.getElementById('scanResultsCard');
@@ -1269,7 +1039,6 @@ if (document.readyState === 'loading') {
   };
 
   window.monitorSource = async function(sourceId) {
-    // Collect enabled tables from toggles
     const enabledTables = [];
     document.querySelectorAll('.toggle-switch.on').forEach(el => {
       const table = el.id.replace('toggle-', '');
@@ -1287,7 +1056,6 @@ if (document.readyState === 'loading') {
     } catch (e) { alert(e.message); }
   };
 
-  // ── Delete source ──────────────────────────────────────────────────
   window.deleteSource = async function(sourceId) {
     if (!confirm(`Remove source "${sourceId}"?`)) return;
     try {
@@ -1297,7 +1065,6 @@ if (document.readyState === 'loading') {
     } catch (e) { alert(e.message); }
   };
 
-  // ── Job controls ───────────────────────────────────────────────────
   window.pauseJob = async function(jobId, action) {
     try {
       await srcApi(`/api/sources/jobs/${jobId}/${action}`, { method: 'POST' });
@@ -1311,7 +1078,6 @@ if (document.readyState === 'loading') {
     } catch (e) { alert(e.message); }
   };
 
-  // ── SSE stream from sources ────────────────────────────────────────
   function startSourceStream() {
     if (_sourceSSE) _sourceSSE.close();
     _sourceSSE = new EventSource('/api/sources/events/stream');
@@ -1325,7 +1091,6 @@ if (document.readyState === 'loading') {
     _sourceSSE.addEventListener('heartbeat', e => {
       try {
         const d = JSON.parse(e.data);
-        // Update job stats silently
         if (document.getElementById('page-sources').classList.contains('active')) {
           loadAllJobs();
         }
@@ -1335,7 +1100,6 @@ if (document.readyState === 'loading') {
 
   function appendSourceActivity({ activity, analysis, jobId }, isThreat) {
     const feed = document.getElementById('sourceActivityFeed');
-    // Remove empty state
     const es = feed.querySelector('.empty-state');
     if (es) es.remove();
 
@@ -1365,11 +1129,9 @@ if (document.readyState === 'loading') {
 
     feed.insertBefore(div, feed.firstChild);
 
-    // Cap at 50 items
     while (feed.children.length > 50) feed.removeChild(feed.lastChild);
   }
 
-  // ── Expose loadSources globally for navigation ─────────────────────
   window._loadSources = loadSources;
 
   setInterval(() => {
@@ -1384,7 +1146,6 @@ if (document.readyState === 'loading') {
     initSourcesUi();
   }
 
-  // ── PocketBase Drawer Controls ───────────────────────────────────────────
   function openDrawer(title, contentHtml, footerHtml = '') {
     document.getElementById('pbDrawerTitle').innerHTML = title;
     document.getElementById('pbDrawerContent').innerHTML = contentHtml;
@@ -1600,7 +1361,6 @@ if (document.readyState === 'loading') {
     openDrawer(title, html);
   };
 
-  // ── SQL Console playground controls ──────────────────────────────────────
   window.setPlaygroundQuery = function(query) {
     const input = document.getElementById('queryInput');
     if (input) {
@@ -1721,7 +1481,6 @@ if (document.readyState === 'loading') {
     }
   });
 
-  // ── Dynamic Security Policies Management ──────────────────────────────────
   let systemPolicies = JSON.parse(localStorage.getItem('pb_security_policies')) || [
     { id: 'pol-001', name: 'Critical Risk Score Blocking Filter', trigger: 'riskScore', threshold: '>= 80', action: 'BLOCK', enabled: true },
     { id: 'pol-002', name: 'Anomalous Crawler Browser Blocker', trigger: 'userAgent contains "curl|wget|python"', threshold: 'N/A', action: 'CHALLENGE', enabled: true },
@@ -1848,4 +1607,3 @@ if (document.readyState === 'loading') {
     openPolicyDrawer('new');
   });
 })();
-

@@ -1,11 +1,3 @@
-/**
- * BehavioralDNA — AI-Powered Security Layer
- * ==========================================
- * Drop-in security middleware for any Node.js/Express backend.
- *
- * Configuration via environment variables (see ENV_SETUP.md).
- */
-
 require('dotenv').config();
 require('./lib/loadConfig').applyFileConfig();
 const express    = require('express');
@@ -31,6 +23,10 @@ const auditRoutes              = require('./routes/audit');
 const socRoutes                = require('./routes/soc');
 const integrationRoutes        = require('./routes/integrations');
 const aiRoutes                 = require('./routes/ai');
+const mcpRoutes                = require('./routes/mcp');
+const coreRoutes               = require('./routes/core');
+const prefsRoutes              = require('./routes/prefs');
+const { versionRouter, arcadeRouter } = require('./routes/arcadePlay');
 const { errorHandler }         = require('./middleware/errorHandler');
 const { apiNotFound }          = require('./middleware/notFound');
 const { validateEnvironment }  = require('./config/security');
@@ -38,6 +34,7 @@ const { wrapRouter }           = require('./utils/wrapRouter');
 const RequestLogger            = require('./middleware/requestLogger');
 const createProtectionMiddleware = require('./middleware/protection');
 const authRoutes = require('./routes/auth');
+const { createAccessKeyRouter } = require('./routes/accessKey');
 const eventRoutes = require('./routes/events');
 const { authenticate, redirectIfNeedsSetup, requireRole } = require('./middleware/auth');
 
@@ -57,8 +54,6 @@ const requireWriteRole = (roles) => (req, res, next) => {
 if (process.env.TRUST_PROXY === 'true') {
   app.set('trust proxy', 1);
 }
-
-// ─── Security headers ────────────────────────────────────────────────────────
 
 app.use(helmet({
   contentSecurityPolicy: {
@@ -81,8 +76,6 @@ app.use(cors({
   credentials: true,
 }));
 
-// ─── API rate limiting ────────────────────────────────────────────────────────
-
 const apiRateLimitMax = parseInt(process.env.API_RATE_LIMIT_MAX || '500', 10);
 if (apiRateLimitMax > 0) {
   app.use('/api/', rateLimit({
@@ -94,18 +87,12 @@ if (apiRateLimitMax > 0) {
   }));
 }
 
-// ─── Body parsing ─────────────────────────────────────────────────────────────
-
 app.use(express.json({ limit: process.env.BODY_LIMIT || '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: process.env.BODY_LIMIT || '1mb' }));
 app.use(cookieParser());
-
-// ─── Request logging ──────────────────────────────────────────────────────────
+app.use(createAccessKeyRouter());
 
 app.use(RequestLogger.middleware());
-
-// ─── Behavioral DNA Protection Layer ─────────────────────────────────────────
-// This is the core — sits in front of everything and analyzes every request.
 
 app.use(createProtectionMiddleware({
   enableAnalysis:    true,
@@ -124,7 +111,9 @@ app.use(createProtectionMiddleware({
     '/api/dna',
     '/api/behavior/track',
     '/login.html',
-    /^\/api\/(soc|alerts|incidents|hunt|policies|audit|threats|logger|sources|integrations|ai|geo|lab)\//,
+    /^\/api\/(soc|alerts|incidents|hunt|policies|audit|threats|logger|sources|integrations|ai|mcp|core|geo|lab|prefs)\//,
+    '/api/version',
+    /^\/arcade-play\/(hexworm|volley|stackfall)$/,
     '/api/geo/stream',
     '/api/logger/logs/live',
     '/api/threats/feed',
@@ -138,15 +127,11 @@ app.use(createProtectionMiddleware({
   ],
 }));
 
-// ─── API Routes ───────────────────────────────────────────────────────────────
-
 app.use('/api/auth', authRoutes);
 app.use('/api/v1', eventRoutes);
 
-// Public API for behavior tracking
 app.use('/api/behavior', wrapRouter(behavioralTrackingRoutes));
 
-// Protected SOC / MDR APIs
 app.use('/api/soc', authenticate, wrapRouter(socRoutes));
 app.use('/api/alerts', authenticate, requireWriteRole(['admin', 'analyst']), wrapRouter(alertRoutes));
 app.use('/api/incidents', authenticate, requireWriteRole(['admin', 'analyst']), wrapRouter(incidentRoutes));
@@ -155,13 +140,17 @@ app.use('/api/policies', authenticate, requireRole('admin'), wrapRouter(policyRo
 app.use('/api/audit', authenticate, wrapRouter(auditRoutes));
 app.use('/api/integrations', authenticate, requireRole('admin'), wrapRouter(integrationRoutes));
 app.use('/api/ai', authenticate, requireRole('admin', 'analyst'), wrapRouter(aiRoutes));
+app.use('/api/mcp', authenticate, requireRole('admin', 'analyst'), wrapRouter(mcpRoutes));
+app.use('/api/core', authenticate, requireRole('admin', 'analyst'), wrapRouter(coreRoutes));
 app.use('/api/threats', authenticate, requireWriteRole(['admin', 'analyst']), wrapRouter(threatDetectionRoutes));
 app.use('/api/logger', authenticate, requireWriteRole(['admin', 'analyst']), wrapRouter(loggerRoutes));
 app.use('/api/sources', authenticate, requireRole('admin'), wrapRouter(dataSourceRoutes));
 app.use('/api/geo', authenticate, wrapRouter(geoRoutes));
 app.use('/api/lab', authenticate, requireRole('admin', 'analyst'), wrapRouter(labRoutes));
+app.use('/api/prefs', authenticate, wrapRouter(prefsRoutes));
+app.use('/api/version', authenticate, versionRouter);
+app.use('/arcade-play', authenticate, arcadeRouter);
 
-// Static Dashboard (Order matters: public files first, then index protection)
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 app.get('/setup.html', (req, res) => {
@@ -176,8 +165,6 @@ app.get('/login.html', redirectIfNeedsSetup, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'login.html'));
 });
 
-// ─── Debug: inspect computed DNA ─────────────────────────────────────────────
-
 app.get('/api/dna', (req, res) => {
   res.json({
     success: true,
@@ -187,8 +174,6 @@ app.get('/api/dna', (req, res) => {
   });
 });
 
-// ─── Health check ─────────────────────────────────────────────────────────────
-
 app.get('/health', async (req, res) => {
   const dbEnabled = process.env.DB_ENABLED !== 'false';
   const dbStatus = dbEnabled ? (isDbReady() ? 'up' : 'down') : 'disabled';
@@ -196,13 +181,12 @@ app.get('/health', async (req, res) => {
   let aiStatus = { configured: false };
   try {
     aiStatus = await require('./services/aiService').getStatus();
-  } catch (_) { /* optional */ }
+  } catch (_) {  }
 
   let version = '0.0.0';
   try {
     version = require('./package.json').version;
   } catch (_) {
-    // package.json may not exist in some builds
   }
   res.status(healthy ? 200 : 503).json({
     status: healthy ? 'OK' : 'DEGRADED',
@@ -215,9 +199,6 @@ app.get('/health', async (req, res) => {
     ai: aiStatus,
   });
 });
-
-// ─── Proxy to upstream backend ───────────────────────────────────────────────
-// All /backend/* requests are proxied (already protected by middleware above)
 
 if (TARGET_ORIGIN) {
   app.use('/backend', createProxyMiddleware({
@@ -232,8 +213,6 @@ if (TARGET_ORIGIN) {
   }));
 }
 
-// ─── SPA fallback (authenticated; skip missing static assets) ─────────────────
-
 app.get('*', redirectIfNeedsSetup, authenticate, (req, res, next) => {
   if (req.path.startsWith('/api/')) return next();
   if (/\.[a-z0-9]{1,8}$/i.test(req.path)) return next();
@@ -242,12 +221,8 @@ app.get('*', redirectIfNeedsSetup, authenticate, (req, res, next) => {
   });
 });
 
-// ─── API 404 + error handler ──────────────────────────────────────────────────
-
 app.use('/api', apiNotFound);
 app.use(errorHandler);
-
-// ─── Start ────────────────────────────────────────────────────────────────────
 
 async function start() {
   validateEnvironment();
@@ -283,6 +258,8 @@ async function start() {
       console.error(`  ❌ Proxy did not start: ${err.message}`);
     }
   }
+
+  require('./services/coreAlertBridge').start();
 
   const server = app.listen(PORT, HOST, () => {
     const proxyPort = process.env.PROXY_PORT || '8080';

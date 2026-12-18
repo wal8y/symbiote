@@ -2,8 +2,11 @@
 node_modules/
 .npmrc
 *.tgz
-# DB config
-config/
+# Local config (may hold credentials); the loaders themselves are tracked
+config/*
+!config/platformDb.js
+!config/security.js
+!config/database.js
 # Environment variables
 .env
 .env.local
@@ -31,6 +34,7 @@ Thumbs.db
 # Build output
 dist/
 build/
+/rust/target/
 ghost-trace-linux
 ghost-trace-win.exe
 behavioural-dna-soc*
@@ -38,8 +42,11 @@ ghost-trace-*
 
 # Database
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite3
+data/.master-key
 data/datasources.json
 data/platform-db.json
 data/.jwt-secret
@@ -49,3 +56,8 @@ tmp/
 temp/
 
 
+
+# Symbiote core data (SQLite, keys, downloaded IP intelligence)
+/rust/data/
+**/intel/*.mmdb
+**/intel/lists/

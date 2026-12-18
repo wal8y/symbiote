@@ -1,6 +1,3 @@
-/**
- * BehavioralDNA SOC Console — MDR operations UI
- */
 (() => {
 'use strict';
 
@@ -39,6 +36,60 @@ function fmtTime(d) {
   return d ? new Date(d).toLocaleString() : '—';
 }
 
+const VERDICTS = { agent: ['AI agent', 'critical'], likely_agent: ['Likely agent', 'high'], likely_human: ['Human', 'low'], unknown: ['Unknown', 'info'] };
+
+function isCore(a) {
+  return a?.rawActivity?.origin === 'symbiote_core' || String(a?.profileKey || '').startsWith('core:') || (a?.tags || []).includes('symbiote-core');
+}
+
+function coreChip() {
+  return '<span class="core-chip" title="Raised by the Symbiote core daemon">core</span>';
+}
+
+function coreJumps(ip) {
+  if (!ip) return '';
+  return `<div class="core-jumps">
+    <button type="button" class="btn-xs" data-core-jump="defense" data-ip="${esc(ip)}">Active Defense</button>
+    <button type="button" class="btn-xs" data-core-jump="requests" data-ip="${esc(ip)}">Request Inspector · ${esc(ip)}</button>
+  </div>`;
+}
+
+function arcadeBlock(ar, ip) {
+  if (!ar) return coreJumps(ip);
+  const [label, tone] = VERDICTS[ar.verdict] || VERDICTS.unknown;
+  return `<dl class="core-arcade">
+    <div><dt>Verdict</dt><dd><span class="badge ${SEV_CLASS[tone]}">${esc(label)}</span></dd></div>
+    <div><dt>Games</dt><dd title="${esc((ar.games || []).join(', '))}">${esc((ar.games || []).join(', ') || '—')}</dd></div>
+    <div><dt>Moves</dt><dd>${Number(ar.moves || 0).toLocaleString()}</dd></div>
+    <div><dt>Time wasted</dt><dd>${esc(ar.timeWasted || '0s')}</dd></div>
+  </dl>${coreJumps(ip)}`;
+}
+
+function coreJump(section, ip) {
+  document.getElementById('pbDrawer')?.classList.remove('open');
+  document.getElementById('pbDrawerBackdrop')?.classList.remove('open');
+  document.getElementById(`nav-${section}`)?.click();
+  setTimeout(() => {
+    if (section === 'requests') {
+      const box = document.getElementById('riIp');
+      if (box) {
+        box.value = ip;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } else if (window.SymbioteDefense?.focusArcade) {
+      window.SymbioteDefense.focusArcade(ip);
+    }
+  }, 60);
+}
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('[data-core-jump]');
+  if (!btn) return;
+  e.stopPropagation();
+  e.preventDefault();
+  coreJump(btn.dataset.coreJump, btn.dataset.ip);
+}, true);
+
 function socNavigate(page) {
   if (page === 'alerts') loadAlerts();
   if (page === 'incidents') loadIncidents();
@@ -63,49 +114,14 @@ function patchNavigate() {
 }
 
 async function loadCommandCenter() {
+  if (window.CommandCenter?.refresh) return window.CommandCenter.refresh();
   const main = window.loadCommandCenter;
   if (main && main !== loadCommandCenter) return main();
-  try {
-    const fetcher = window.apiFetch || api;
-    const { data } = await fetcher('/api/soc/command-center');
-    const k = data.kpis || {};
-    const det = data.detectionStats || {};
-    setSocKpi('kpiProfiles', k.activeProfiles ?? det.totalProfiles);
-    setSocKpi('kpiThreats', k.totalThreats ?? det.globalStats?.totalThreats);
-    setSocKpi('kpiCritical', k.criticalProfiles ?? det.criticalProfiles);
-    setSocKpi('kpiRequests', k.requestsAnalyzed ?? det.globalStats?.totalRequests);
-    if (document.getElementById('alertBadge')) {
-      document.getElementById('alertBadge').textContent = k.openAlerts || 0;
-    }
-    if (window.renderDashboardAlerts) {
-      window.renderDashboardAlerts(data.recentAlerts || []);
-    } else {
-      renderRecentSocAlerts(data.recentAlerts || []);
-    }
-  } catch (e) {
-    console.warn('Command center:', e.message);
-  }
+  return undefined;
 }
 
-function setSocKpi(id, val) {
-  const el = document.getElementById(id);
-  if (el) el.textContent = val ?? 0;
-}
-
-function renderRecentSocAlerts(alerts) {
-  const box = document.getElementById('recentThreats');
-  if (!box) return;
-  if (!alerts.length) {
-    box.innerHTML = '<div class="empty-state" style="padding:10px"><p>No alerts yet — trigger a test in AI Triage</p></div>';
-    return;
-  }
-  box.innerHTML = alerts.slice(0, 6).map((a) => `
-    <div class="threat-row" style="cursor:pointer" data-alert-id="${a.id}">
-      <span class="badge ${SEV_CLASS[a.severity] || ''}">${esc(a.severity)}</span>
-      <span style="flex:1;font-size:12px">${esc(a.title)}</span>
-      <span class="mono" style="font-size:10px;color:var(--text-dim)">${fmtTime(a.detectedAt)}</span>
-    </div>
-  `).join('');
+function renderRecentSocAlerts() {
+  window.CommandCenter?.render?.();
 }
 
 async function loadAlerts() {
@@ -131,7 +147,7 @@ async function loadAlerts() {
       <div class="pb-table-row cols-alerts" data-alert-id="${a.id}">
         <span class="mono">${fmtTime(a.detectedAt)}</span>
         <span><span class="badge ${SEV_CLASS[a.severity]}">${esc(a.severity)}</span></span>
-        <span><strong>${esc(a.title)}</strong><br><small style="color:var(--text-dim)">${esc(a.ipAddress || a.profileKey || '')}</small></span>
+        <span><strong>${esc(a.title)}</strong>${isCore(a) ? coreChip() : ''}<br><small style="color:var(--text-dim)">${esc(a.ipAddress || (isCore(a) ? a.service : a.profileKey) || '')}</small></span>
         <span class="mono" style="font-size:10px">${(a.mitreTechniques || []).slice(0,2).join(', ')}</span>
         <span>${esc(a.status)}</span>
         <span class="alert-actions">
@@ -171,6 +187,10 @@ async function openAlertDrawer(id) {
         <div class="field-value mono">${(a.mitreTactics||[]).join(', ')} → ${(a.mitreTechniques||[]).join(', ')}</div></div>
       <div class="field-box"><div class="field-label">Risk Score</div><div class="field-value">${a.riskScore}/100</div></div>
       <div class="field-box"><div class="field-label">Anomalies</div><div class="field-value">${(a.anomalyTypes||[]).join(', ')}</div></div>
+      ${isCore(a) ? `<div class="field-box"><div class="field-label">Source</div><div class="field-value">Symbiote core ${coreChip()}</div>
+        <div class="field-value mono" style="font-size:11px">${esc(a.rawActivity?.rule || '')} · ${esc(a.service || '')}${a.rawActivity?.path ? ` · ${esc(a.rawActivity.path)}` : ''}${a.ipAddress ? ` · ${esc(a.ipAddress)}` : ''}</div>
+        <div class="field-value" style="font-size:12px;margin-top:6px;word-break:normal;overflow-wrap:anywhere">${esc(a.description || '')}</div>
+        ${arcadeBlock(a.rawActivity?.arcade, a.ipAddress)}</div>` : ''}
       ${a.aiExplanation ? `<div class="field-box"><div class="field-label">AI Triage</div><div class="field-value" style="font-size:12px">${esc(a.aiExplanation)}</div></div>` : ''}
       <div class="field-box"><div class="field-label">Raw Activity</div>
         <pre class="mono" style="font-size:10px;max-height:120px;overflow:auto">${esc(JSON.stringify(a.rawActivity,null,2))}</pre></div>
@@ -203,11 +223,12 @@ async function loadIncidents() {
     grid.innerHTML = items.length ? items.map((i) => `
       <div class="incident-card" data-incident-id="${i.id}">
         <div style="display:flex;justify-content:space-between">
-          <span class="badge ${SEV_CLASS[i.severity]}">${esc(i.severity)}</span>
+          <span><span class="badge ${SEV_CLASS[i.severity]}">${esc(i.severity)}</span>${i.core ? coreChip() : ''}</span>
           <span style="font-size:11px;color:var(--text-dim)">P${i.priority}</span>
         </div>
         <h3>${esc(i.title)}</h3>
         <p style="font-size:12px;color:var(--text-dim)">${esc(i.summary || 'No summary')}</p>
+        ${i.core ? arcadeBlock(i.core.arcade, i.core.ip) : ''}
         <div style="margin-top:10px;font-size:11px">
           <span class="badge">${esc(i.status)}</span>
           <span style="margin-left:8px">${i.alertCount || 0} alerts</span>
@@ -228,6 +249,8 @@ async function openIncidentDrawer(id) {
         ${['open','investigating','contained','resolved','closed'].map((s) =>
           `<option value="${s}" ${i.status===s?'selected':''}>${s}</option>`).join('')}
       </select></div>
+    ${i.core ? `<div class="field-box"><div class="field-label">Symbiote core ${coreChip()}</div>
+      <div class="field-value" style="font-size:12px;word-break:normal;overflow-wrap:anywhere">${esc(i.summary || '')}</div>${arcadeBlock(i.core.arcade, i.core.ip)}</div>` : ''}
     <div class="field-box"><div class="field-label">Timeline</div>
       ${(i.timeline||[]).slice(-8).reverse().map((t) =>
         `<div style="font-size:11px;margin-bottom:4px"><span class="mono">${fmtTime(t.at)}</span> ${esc(t.message)}</div>`).join('') || '<p>No events</p>'}
@@ -535,7 +558,7 @@ const titles = {
   dashboard: 'Overview', threats: 'Live Telemetry', profiles: 'Behavioral Profiles',
   analyze: 'AI Triage', logs: 'Request Logs', sources: 'Data Sources', policies: 'Policies',
   alerts: 'Alert Queue', incidents: 'Incidents', hunt: 'Threat Hunt', mitre: 'MITRE ATT&CK',
-  integrations: 'Integrations', audit: 'Audit Trail',
+  integrations: 'Integrations', audit: 'Audit Trail', settings: 'Settings', chat: 'Symbiote AI', globe: 'Global Traffic', databases: 'Database Security', 'ai-settings': 'AI Engine', requests: 'Request Inspector', defense: 'Active Defense', infra: 'Infrastructure',
 };
 
 document.addEventListener('DOMContentLoaded', () => {

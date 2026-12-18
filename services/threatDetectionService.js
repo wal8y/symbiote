@@ -1,11 +1,3 @@
-/**
- * ThreatDetectionService — Orchestrates profile management, anomaly detection,
- * AI explanation, and risk scoring.
- *
- * This service is the single entry-point for all threat analysis.
- * It is backend-agnostic and works with any framework via the protection middleware.
- */
-
 const profileStore    = require('../core/profileStore');
 const AnomalyEngine   = require('../core/anomalyEngine');
 const { explainThreat } = require('../core/aiExplainer');
@@ -17,38 +9,21 @@ const BLOCK_RISK_THRESHOLD = parseInt(process.env.BLOCK_RISK_THRESHOLD || '70', 
 class ThreatDetectionService {
   constructor() {
     this._engine = new AnomalyEngine(pluginRegistry.getDetectors());
-    // Keep engine's plugin list in sync when new plugins are registered
     pluginRegistry.on('register', () => {
       this._engine = new AnomalyEngine(pluginRegistry.getDetectors());
     });
   }
 
-  /**
-   * Full threat analysis pipeline:
-   *   1. Resolve profile
-   *   2. Run anomaly engine
-   *   3. Apply risk scoring with decay
-   *   4. Generate AI explanation for threats
-   *   5. Update global stats
-   *   6. Return analysis result
-   *
-   * @param {object} activity
-   * @returns {Promise<AnalysisResult>}
-   */
   async analyzeActivity(activity) {
     const key = this._resolveKey(activity);
     const profile = profileStore.getOrCreate(key);
 
-    // Run detection BEFORE observing (so new signals aren't learned yet)
     const { anomalies, riskDelta } = this._engine.analyze(activity, profile);
 
-    // Update profile with this activity
     profile.observe(activity);
 
-    // Apply risk scoring
     this._engine.applyRisk(profile, riskDelta);
 
-    // Global stats
     profileStore.globalStats.totalRequests++;
 
     const isThreat = anomalies.length > 0 || profile.riskScore >= 30;
@@ -102,9 +77,6 @@ class ThreatDetectionService {
     };
   }
 
-  /**
-   * Get AI explanation synchronously (awaits explainThreat).
-   */
   async getExplanation(key, activity, anomalies) {
     const profile = profileStore.get(key);
     return explainThreat({
@@ -162,10 +134,7 @@ class ThreatDetectionService {
     return pluginRegistry.list();
   }
 
-  // ─── Helpers ─────────────────────────────────────────────────────────────
-
   _resolveKey(activity) {
-    // Priority: explicit identity → DNA fingerprint → IP
     if (activity.userId && activity.accountId) {
       return `${activity.accountId}::${activity.userId}`;
     }

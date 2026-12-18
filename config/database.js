@@ -12,13 +12,11 @@ function buildSequelize() {
     idle: 10000,
   };
 
-  // SQLite support (embedded database)
   if (cfg.dialect === 'sqlite' || opts.dialect === 'sqlite') {
     const fs = require('fs');
     const path = require('path');
     const storage = cfg.storage || opts.storage || './data/ghosttrace.sqlite';
     
-    // Ensure data directory exists
     const dir = path.dirname(storage);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
@@ -107,9 +105,6 @@ const connectDB = async (options = {}) => {
       console.log(`  ✓ Database connected (${cfg.host}:${cfg.port}/${cfg.database})`);
 
       if (process.env.DB_SYNC === 'true' || process.env.GHOST_DB_SYNC === 'true' || cfg.dialect === 'sqlite') {
-        // SQLite alter rebuilds tables through a *_backup copy. A leftover
-        // backup from a failed alter makes every later start crash, so only
-        // alter SQLite when it is explicitly requested.
         const alter = process.env.DB_SYNC_ALTER === 'true'
           || ((process.env.DB_SYNC === 'true' || process.env.GHOST_DB_SYNC === 'true') && cfg.dialect !== 'sqlite');
         await sequelize.sync(alter ? { alter: true } : {});

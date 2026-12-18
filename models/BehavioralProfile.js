@@ -82,11 +82,9 @@ const BehavioralProfile = sequelize.define('BehavioralProfile', {
   updatedAt: 'updatedAt'
 });
 
-// Instance method to update risk score
 BehavioralProfile.prototype.updateRiskScore = function() {
   let riskScore = 0;
   
-  // Analyze login pattern anomalies
   if (this.loginPattern.lastLoginTimes && this.loginPattern.lastLoginTimes.length > 0) {
     const recentLogins = this.loginPattern.lastLoginTimes.slice(-5);
     if (recentLogins.length > 0) {
@@ -103,7 +101,6 @@ BehavioralProfile.prototype.updateRiskScore = function() {
     }
   }
   
-  // Location-based risk
   if (this.geographicPattern.locations) {
     const unusualLocations = this.geographicPattern.locations.filter(
       loc => loc.frequency < this.geographicPattern.locations.length * 0.1
@@ -111,7 +108,6 @@ BehavioralProfile.prototype.updateRiskScore = function() {
     riskScore += unusualLocations.length * 10;
   }
   
-  // Device-based risk
   if (this.devicePattern.devices) {
     const primaryDeviceId = this.devicePattern.primaryDevice || '';
     const newDevices = this.devicePattern.devices.filter(
@@ -122,7 +118,6 @@ BehavioralProfile.prototype.updateRiskScore = function() {
   
   this.riskScore = Math.min(riskScore, 100);
   
-  // Set threat level based on risk score
   if (this.riskScore >= 80) {
     this.threatLevel = 'critical';
   } else if (this.riskScore >= 50) {
@@ -136,7 +131,6 @@ BehavioralProfile.prototype.updateRiskScore = function() {
   return this.riskScore;
 };
 
-// Instance method to generate signature
 BehavioralProfile.prototype.generateSignature = function() {
   const signatureData = {
     loginPattern: this.loginPattern.averageLoginTime || [],

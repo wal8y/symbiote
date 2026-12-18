@@ -1,16 +1,9 @@
-/**
- * Threat Detection Routes — Enhanced API with AI explanations, profile management,
- * and plugin administration.
- */
-
 const express = require('express');
 const router = express.Router();
 const threatDetectionService = require('../services/threatDetectionService');
 const profileStore = require('../core/profileStore');
 const { pluginRegistry } = require('../core/pluginRegistry');
 const alertService = require('../services/alertService');
-
-// ─── Analyze ─────────────────────────────────────────────────────────────────
 
 router.post('/analyze', async (req, res, next) => {
   try {
@@ -35,8 +28,6 @@ router.post('/analyze', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// ─── AI Explanation ───────────────────────────────────────────────────────────
-
 router.post('/explain', async (req, res, next) => {
   try {
     const { key, activity, anomalies } = req.body;
@@ -49,8 +40,6 @@ router.post('/explain', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// ─── Risk ─────────────────────────────────────────────────────────────────────
-
 router.get('/risk', async (req, res, next) => {
   try {
     const key = req.query.key || req.query.userId || req.ip;
@@ -58,8 +47,6 @@ router.get('/risk', async (req, res, next) => {
     res.json({ success: true, data: risk });
   } catch (err) { next(err); }
 });
-
-// ─── Events / Threats ────────────────────────────────────────────────────────
 
 router.get('/events', async (req, res, next) => {
   try {
@@ -90,8 +77,6 @@ router.patch('/events/:id', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// ─── Profile ─────────────────────────────────────────────────────────────────
-
 router.get('/profile', async (req, res, next) => {
   try {
     const key = req.query.key || req.query.userId || req.ip;
@@ -108,16 +93,12 @@ router.get('/profiles', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// ─── Stats ────────────────────────────────────────────────────────────────────
-
 router.get('/stats', async (req, res, next) => {
   try {
     const stats = threatDetectionService.getAllStats();
     res.json({ success: true, data: stats });
   } catch (err) { next(err); }
 });
-
-// ─── Suspicious IP management ─────────────────────────────────────────────────
 
 router.post('/suspicious', async (req, res) => {
   const key = req.body.key || req.body.ip || req.ip;
@@ -132,13 +113,9 @@ router.delete('/suspicious', async (req, res) => {
   res.json({ success: true, key });
 });
 
-// ─── Plugins ──────────────────────────────────────────────────────────────────
-
 router.get('/plugins', (req, res) => {
   res.json({ success: true, data: pluginRegistry.list() });
 });
-
-// ─── Timeline feed (SSE) ──────────────────────────────────────────────────────
 
 router.get('/feed', (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');

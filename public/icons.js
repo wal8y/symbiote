@@ -1,11 +1,3 @@
-/**
- * Venom icon set. One 24px stroke family, keyed by the old Font Awesome names
- * so existing markup and innerHTML keep working.
- *
- *   VenomIcons.html('bell')
- *   VenomIcons.apply(element, 'moon')
- *   VenomIcons.upgrade(root)
- */
 (function () {
   'use strict';
 
@@ -14,6 +6,7 @@
 
   const ICONS = {
     bars: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    'comment-dots': '<path d="M4.5 6.5A2 2 0 0 1 6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4.5 3.5v-3.5h0a2 2 0 0 1-1-1.7z"/><path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01"/>',
     'gauge-high': '<path d="M12 13.5 16.5 9"/><path d="M5.2 16.5a8 8 0 1 1 13.6 0"/><path d="M6.5 16.5h11"/>',
     gauge: '<path d="M12 13.5 14 8"/><path d="M5.2 16.5a8 8 0 1 1 13.6 0"/><path d="M6.5 16.5h11"/>',
     'globe-americas': '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9s1.2-6.4 3.6-9"/>',
@@ -193,7 +186,8 @@
     html,
     apply,
     upgrade,
-    has: (name) => Object.prototype.hasOwnProperty.call(ICONS, name)
+    has: (name) => Object.prototype.hasOwnProperty.call(ICONS, name),
+    names: () => Object.keys(ICONS)
   };
 
   const root = document.body || document.documentElement;

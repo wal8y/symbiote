@@ -1,20 +1,13 @@
-/**
- * Route Logger Service
- * Tracks all requests through secured routes with full details
- */
-
+const { redact } = require('../utils/redact');
 const crypto = require('crypto');
 
 class RouteLogger {
   constructor() {
-    this.routes = new Map(); // route key -> metadata
-    this.logs = []; // Array of request logs
-    this.maxLogs = 1000; // Keep last 1000 requests
+    this.routes = new Map();
+    this.logs = [];
+    this.maxLogs = 1000;
   }
 
-  /**
-   * Register a route with specific method
-   */
   registerRoute(method, path, options = {}) {
     const key = `${method}:${path}`;
     
@@ -30,9 +23,6 @@ class RouteLogger {
     }
   }
 
-  /**
-   * Update route with actual request method and path
-   */
   updateRouteFromRequest(req) {
     const method = req.method;
     const path = this.extractRoutePath(req);
@@ -42,7 +32,6 @@ class RouteLogger {
       this.registerRoute(method, path, {});
     }
     
-    // Update request count
     const route = this.routes.get(key);
     if (route) {
       route.requestCount++;
@@ -52,14 +41,9 @@ class RouteLogger {
     return key;
   }
 
-  /**
-   * Extract the route path from request (without query params)
-   */
   extractRoutePath(req) {
-    // Get the base path without query string
     let path = req.originalUrl || req.url || req.path;
     
-    // Remove query string
     const queryIndex = path.indexOf('?');
     if (queryIndex !== -1) {
       path = path.substring(0, queryIndex);
@@ -68,11 +52,7 @@ class RouteLogger {
     return path;
   }
 
-  /**
-   * Log a request
-   */
   logRequest(req, res, analysis) {
-    // Update route tracking
     this.updateRouteFromRequest(req);
     
     const log = {
@@ -84,28 +64,23 @@ class RouteLogger {
       ip: this.extractIp(req),
       userAgent: req.headers['user-agent'] || 'unknown',
       
-      // Request details
       query: req.query,
       params: req.params,
       body: this.sanitizeBody(req.body),
       headers: this.sanitizeHeaders(req.headers),
       
-      // Response details
       statusCode: res.statusCode,
       
-      // GhostTrace analysis
       riskScore: analysis?.riskScore || 0,
       threatLevel: analysis?.threatLevel || 'none',
       blocked: analysis?.blocked || false,
       anomalies: analysis?.anomalies || [],
       
-      // DNA fingerprint
       clientDNA: req.clientDNA || 'unknown',
     };
 
     this.logs.unshift(log);
     
-    // Keep only max logs
     if (this.logs.length > this.maxLogs) {
       this.logs = this.logs.slice(0, this.maxLogs);
     }
@@ -113,16 +88,10 @@ class RouteLogger {
     return log;
   }
 
-  /**
-   * Get all registered routes
-   */
   getRoutes() {
     return Array.from(this.routes.values());
   }
 
-  /**
-   * Get logs with filters
-   */
   getLogs(filters = {}) {
     let filtered = [...this.logs];
 
@@ -146,7 +115,6 @@ class RouteLogger {
       filtered = filtered.filter(log => log.riskScore >= filters.minRiskScore);
     }
 
-    // Pagination
     const limit = filters.limit || 100;
     const offset = filters.offset || 0;
 
@@ -156,9 +124,6 @@ class RouteLogger {
     };
   }
 
-  /**
-   * Get stats
-   */
   getStats() {
     const totalRequests = this.logs.length;
     const blockedRequests = this.logs.filter(log => log.blocked).length;
@@ -183,9 +148,6 @@ class RouteLogger {
     };
   }
 
-  /**
-   * Extract IP from request
-   */
   extractIp(req) {
     return (
       req.headers['cf-connecting-ip'] ||
@@ -198,27 +160,10 @@ class RouteLogger {
     );
   }
 
-  /**
-   * Sanitize request body (remove sensitive data)
-   */
   sanitizeBody(body) {
-    if (!body || typeof body !== 'object') return body;
-
-    const sanitized = { ...body };
-    const sensitiveKeys = ['password', 'token', 'secret', 'apiKey', 'api_key'];
-
-    for (const key of Object.keys(sanitized)) {
-      if (sensitiveKeys.some(sk => key.toLowerCase().includes(sk))) {
-        sanitized[key] = '***REDACTED***';
-      }
-    }
-
-    return sanitized;
+    return redact(body);
   }
 
-  /**
-   * Sanitize headers
-   */
   sanitizeHeaders(headers) {
     const sanitized = { ...headers };
     const sensitiveHeaders = ['authorization', 'cookie', 'x-api-key'];
@@ -232,15 +177,11 @@ class RouteLogger {
     return sanitized;
   }
 
-  /**
-   * Clear logs
-   */
   clearLogs() {
     this.logs = [];
   }
 }
 
-// Singleton instance
 const routeLogger = new RouteLogger();
 
 module.exports = routeLogger;

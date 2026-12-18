@@ -1,0 +1,96 @@
+.sym-version {
+  font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .06em;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  cursor: pointer;
+  user-select: none;
+  transition: color .15s, border-color .15s, box-shadow .15s;
+}
+.sym-version:hover,
+.sym-version:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+  outline: none;
+}
+.sym-version-foot {
+  display: block;
+  margin: 0 14px 12px;
+  border: none;
+  padding: 4px 2px;
+  text-align: left;
+  opacity: .7;
+}
+.sym-version-foot:hover,
+.sym-version-foot:focus-visible { opacity: 1; }
+.egg-pulse { animation: egg-pulse .35s ease-out; }
+@keyframes egg-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(168, 85, 247, .55); transform: scale(1); }
+  40% { transform: scale(1.06); }
+  100% { box-shadow: 0 0 0 10px rgba(168, 85, 247, 0); transform: scale(1); }
+}
+.egg-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(8, 4, 20, .78);
+  backdrop-filter: blur(6px);
+  animation: egg-in .25s ease-out;
+}
+.egg-frame {
+  position: relative;
+  width: min(960px, 100%);
+  height: min(720px, 100%);
+  border: 1px solid #7c3aed;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0b0616;
+  box-shadow: 0 0 60px rgba(124, 58, 237, .45);
+}
+.egg-frame { display: flex; flex-direction: column; }
+.egg-frame iframe { flex: 1; width: 100%; min-height: 0; border: 0; display: block; }
+.egg-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #3b2a6b;
+  background: #12082a;
+}
+.egg-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.egg-tabs button {
+  font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #c4b5fd;
+  background: transparent;
+  border: 1px solid #3b2a6b;
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.egg-tabs button:hover { border-color: #7c3aed; color: #f5f3ff; }
+.egg-tabs button.on { background: #7c3aed; border-color: #a78bfa; color: #fff; box-shadow: 0 0 16px rgba(124, 58, 237, .5); }
+.egg-close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #7c3aed;
+  background: #1a0b33;
+  color: #e9d5ff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.egg-close:hover { background: #2e1065; }
+@keyframes egg-in { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .egg-overlay, .egg-pulse { animation: none; }
+}

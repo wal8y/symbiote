@@ -10,7 +10,6 @@ window.RouteMonitor = {
   async init() {
     console.log('[RouteMonitor] Initializing...');
     await this.refresh();
-    // Auto-refresh every 10 seconds
     setInterval(() => this.refresh(), 10000);
   },
 
@@ -207,16 +206,13 @@ window.RouteMonitor = {
   switchTab(tab) {
     this.currentTab = tab;
     
-    // Update tab buttons
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === tab);
     });
     
-    // Update tab content
     document.getElementById('routeTabLogs').classList.toggle('active', tab === 'logs');
     document.getElementById('routeTabRoutes').classList.toggle('active', tab === 'routes');
     
-    // Load data for active tab
     if (tab === 'routes') {
       this.loadRoutes();
     } else {
@@ -293,7 +289,6 @@ DNA: ${log.clientDNA}
   }
 };
 
-// Auto-initialize when page loads
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
     console.log('[RouteMonitor] DOM ready, initializing...');

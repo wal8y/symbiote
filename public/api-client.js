@@ -1,6 +1,3 @@
-/**
- * Authenticated API helper — session cookie, structured errors, toast feedback.
- */
 (() => {
   'use strict';
 

@@ -1,13 +1,7 @@
-/**
- * Route Monitor API
- * Provides endpoints for viewing secured routes and their request logs
- */
-
 const express = require('express');
 const router = express.Router();
 const routeLogger = require('../services/routeLogger');
 
-// Get all registered routes
 router.get('/routes', (req, res) => {
   try {
     const routes = routeLogger.getRoutes();
@@ -24,7 +18,6 @@ router.get('/routes', (req, res) => {
   }
 });
 
-// Get request logs with filters
 router.get('/logs', (req, res) => {
   try {
     const filters = {
@@ -50,7 +43,6 @@ router.get('/logs', (req, res) => {
   }
 });
 
-// Get stats
 router.get('/stats', (req, res) => {
   try {
     const stats = routeLogger.getStats();
@@ -66,7 +58,6 @@ router.get('/stats', (req, res) => {
   }
 });
 
-// Clear logs
 router.delete('/logs', (req, res) => {
   try {
     routeLogger.clearLogs();
@@ -82,7 +73,6 @@ router.delete('/logs', (req, res) => {
   }
 });
 
-// Get log details by ID
 router.get('/logs/:id', (req, res) => {
   try {
     const { logs } = routeLogger.getLogs();

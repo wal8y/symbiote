@@ -1,8 +1,5 @@
 const { asyncHandler } = require('./asyncHandler');
 
-/**
- * Automatically wrap async Express route handlers with asyncHandler.
- */
 function wrapRouter(router) {
   router.stack.forEach((layer) => {
     if (!layer.route) return;

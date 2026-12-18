@@ -141,11 +141,14 @@ async function list(filters = {}) {
   let items = [...memoryAlerts.values()];
   if (status) items = items.filter((a) => a.status === status);
   if (severity) items = items.filter((a) => a.severity === severity);
+  if (ip) items = items.filter((a) => a.ipAddress === ip);
+  if (incidentId) items = items.filter((a) => a.incidentId === incidentId);
   if (q) {
     const lq = q.toLowerCase();
     items = items.filter((a) =>
       (a.title || '').toLowerCase().includes(lq) ||
-      (a.description || '').toLowerCase().includes(lq)
+      (a.description || '').toLowerCase().includes(lq) ||
+      (a.ipAddress || '').toLowerCase().includes(lq)
     );
   }
   items.sort((a, b) => new Date(b.detectedAt) - new Date(a.detectedAt));
@@ -162,7 +165,7 @@ async function getById(id) {
   return memoryAlerts.get(id) || null;
 }
 
-async function updateStatus(id, { status, resolutionNotes, assignedTo, actor = 'analyst' }) {
+async function updateStatus(id, { status, resolutionNotes, assignedTo, actor = 'analyst', sync = true }) {
   const updates = { status };
   const now = new Date();
   if (status === 'acknowledged') updates.acknowledgedAt = now;
@@ -185,6 +188,7 @@ async function updateStatus(id, { status, resolutionNotes, assignedTo, actor = '
     });
     const json = alert.toJSON();
     if (status === 'false_positive') await suppressionService.createFromAlert(json);
+    if (sync) await pushToCore(json);
     return json;
   }
 
@@ -192,7 +196,80 @@ async function updateStatus(id, { status, resolutionNotes, assignedTo, actor = '
   if (!mem) return null;
   Object.assign(mem, updates);
   if (status === 'false_positive') await suppressionService.createFromAlert(mem);
+  if (sync) await pushToCore(mem);
   return mem;
+}
+
+async function pushToCore(alert) {
+  if (!String(alert?.profileKey || '').startsWith('core:')) return;
+  try {
+    await require('./coreAlertBridge').pushStatus(alert);
+  } catch (err) {
+    console.warn('[AlertService] core status sync failed:', err.message);
+  }
+}
+
+async function findByProfileKey(profileKey) {
+  if (isDbReady()) {
+    const alert = await Alert.findOne({ where: { profileKey } });
+    return alert ? alert.toJSON() : null;
+  }
+  for (const mem of memoryAlerts.values()) {
+    if (mem.profileKey === profileKey) return mem;
+  }
+  return null;
+}
+
+async function upsertExternal(profileKey, payload) {
+  const { status, ...fields } = payload;
+  if (isDbReady()) {
+    const existing = await Alert.findOne({ where: { profileKey } });
+    if (existing) {
+      await existing.update(fields);
+      return { alert: existing.toJSON(), created: false };
+    }
+    const alert = await Alert.create({ ...fields, profileKey, status: status || 'new', detectedAt: fields.detectedAt || new Date() });
+    await auditService.log({
+      action: 'alert.created',
+      actor: 'symbiote-core',
+      resourceType: 'alert',
+      resourceId: alert.id,
+      metadata: { severity: alert.severity, profileKey },
+    });
+    const json = alert.toJSON();
+    webhookService.dispatch('alert.created', json).catch((err) => {
+      console.warn('[Symbiote] webhook dispatch failed:', err.message);
+    });
+    return { alert: json, created: true };
+  }
+  const existing = await findByProfileKey(profileKey);
+  if (existing) {
+    Object.assign(existing, fields, { updatedAt: new Date() });
+    return { alert: existing, created: false };
+  }
+  const id = `mem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const mem = {
+    id,
+    incidentId: null,
+    ...fields,
+    profileKey,
+    status: status || 'new',
+    detectedAt: fields.detectedAt || new Date(),
+    updatedAt: new Date(),
+  };
+  memoryAlerts.set(id, mem);
+  return { alert: mem, created: true };
+}
+
+function linkMemory(alertIds, incidentId) {
+  for (const id of alertIds || []) {
+    const mem = memoryAlerts.get(id);
+    if (mem) Object.assign(mem, { incidentId, status: 'escalated' });
+  }
+}
+
+function memoryByIds(ids) {
+  return (ids || []).map((id) => memoryAlerts.get(id)).filter(Boolean);
 }
 
 async function getStats() {
@@ -240,4 +317,8 @@ module.exports = {
   updateStatus,
   getStats,
   recentForFeed,
+  findByProfileKey,
+  upsertExternal,
+  linkMemory,
+  memoryByIds,
 };

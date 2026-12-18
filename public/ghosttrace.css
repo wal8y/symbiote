@@ -1,9 +1,3 @@
-/**
- * Symbiote console.
- * Black field and Tokyo Night colors from the Omarchy site: square edges,
- * a hairline instead of a shadow, mono for the UI, sans for headings.
- */
-
 :root,
 [data-theme="dark"] {
   --bg: #000000;
@@ -79,14 +73,12 @@ h1, h2, h3, h4, .brand-name, .topbar h2, .theme-panel-title {
   letter-spacing: -0.02em;
 }
 
-/* Brand logos: black ghost on dark theme, white ghost on light theme */
 .brand-logo {
   height: 44px;
   width: auto;
   object-fit: contain;
   flex-shrink: 0;
 }
-/* Black logo (for dark backgrounds) */
 .brand-logo--black { display: block; }
 .brand-logo--white { display: none; }
 [data-theme="light"] .brand-logo--black { display: none; }
@@ -419,7 +411,6 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
   color: var(--text-dim);
 }
 
-/* Accent is the Venom green. Hide the old color picker. */
 .theme-panel-section:last-child,
 .color-picker {
   display: none !important;
@@ -442,7 +433,6 @@ html:not([data-theme="light"]) {
   color-scheme: light;
 }
 
-/* Toast notifications (ui-feedback.js) */
 #gt-toast-root {
   position: fixed;
   bottom: 20px;
@@ -499,7 +489,6 @@ html:not([data-theme="light"]) {
   color: #c62828;
 }
 
-/* Stroke icons. currentColor follows the control, so severity and theme stay intact. */
 .v-icon {
   width: 1em;
   height: 1em;
@@ -557,7 +546,6 @@ html:not([data-theme="light"]) {
 .empty-state .v-icon { color: var(--text-dim); }
 .topbar-actions .btn-sm { min-height: 36px; }
 
-/* Command center. Numbers and a grid, not a stack of identical icon cards. */
 .ops-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -701,7 +689,6 @@ html:not([data-theme="light"]) {
   .ops-kpis > div { border-right: 0; border-bottom: 1px solid var(--border); }
 }
 
-/* Square, black, hairline. No scanline and no painted grid. */
 .card,
 .login-card,
 button,

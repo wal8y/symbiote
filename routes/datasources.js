@@ -1,8 +1,3 @@
-/**
- * Data Sources Route — Manage external DB/Redis connections, run scans,
- * configure monitoring jobs, platform database settings.
- */
-
 const express = require('express');
 const router = express.Router();
 const dbConnector = require('../core/dbConnector');
@@ -82,8 +77,6 @@ router.get('/defaults', (req, res) => {
   });
 });
 
-// ── Platform database (GhostTrace persistence) ────────────────────────────────
-
 router.get('/platform', (req, res) => {
   const cfg = platformDb.getConfig();
   res.json({
@@ -112,8 +105,6 @@ router.put('/platform', async (req, res) => {
     error: result.error,
   });
 });
-
-// ── External data sources ─────────────────────────────────────────────────────
 
 router.get('/', (req, res) => {
   res.json({ success: true, data: dbConnector.getAll() });

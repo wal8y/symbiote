@@ -22,7 +22,7 @@ function loadJwtSecret() {
   try {
     const existing = fs.readFileSync(file, 'utf8').trim();
     if (existing.length >= 32) return existing;
-  } catch (_) { /* generate below */ }
+  } catch (_) {  }
 
   const generated = crypto.randomBytes(32).toString('hex');
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -46,25 +46,22 @@ function signToken(user) {
   );
 }
 
-function setAuthCookie(res, token) {
+function setAuthCookie(res, token, options = {}) {
   const isProd = process.env.NODE_ENV === 'production';
   res.cookie('auth_token', token, {
     httpOnly: true,
-    secure: isProd,
-    sameSite: isProd ? 'strict' : 'lax',
+    secure: options.secure ?? isProd,
+    sameSite: options.sameSite || (isProd ? 'strict' : 'lax'),
     maxAge: 7 * 24 * 60 * 60 * 1000,
     path: '/',
   });
 }
 
-/**
- * Auth Middleware — protects dashboard routes
- */
 const authenticate = (req, res, next) => {
   const token = req.cookies.auth_token;
 
   if (!token) {
-    if (req.xhr || req.path.startsWith('/api/')) {
+    if (req.xhr || (req.originalUrl || req.path).startsWith('/api/')) {
       return res.status(401).json({ success: false, error: 'Unauthorized' });
     }
     return res.redirect('/login.html');
@@ -82,7 +79,7 @@ const authenticate = (req, res, next) => {
     next();
   } catch (err) {
     res.clearCookie('auth_token');
-    if (req.xhr || req.path.startsWith('/api/')) {
+    if (req.xhr || (req.originalUrl || req.path).startsWith('/api/')) {
       return res.status(401).json({ success: false, error: 'Session expired' });
     }
     return res.redirect('/login.html');
@@ -103,16 +100,12 @@ const requireRole = (...roles) => (req, res, next) => {
   next();
 };
 
-/**
- * Redirect to setup when no users exist (HTML routes).
- */
 const redirectIfNeedsSetup = async (req, res, next) => {
   try {
     if (await userService.needsSetup()) {
       return res.redirect('/setup.html');
     }
   } catch (_) {
-    /* continue — DB may be down */
   }
   next();
 };

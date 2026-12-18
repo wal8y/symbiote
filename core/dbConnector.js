@@ -1,7 +1,3 @@
-/**
- * DbConnector — Manages live connections to PostgreSQL, MySQL, MongoDB, Redis.
- */
-
 const EventEmitter = require('events');
 const { mergeConfig, toDisplayUri } = require('../utils/connectionParser');
 const dataSourceStore = require('../services/dataSourceStore');
@@ -213,7 +209,6 @@ class DbConnector extends EventEmitter {
       clientEmail: cfg.clientEmail,
     };
 
-    // init only if not already initialized
     if (!admin.apps.length) {
       admin.initializeApp({ credential: admin.credential.cert(cred) });
     }
@@ -256,7 +251,7 @@ class DbConnector extends EventEmitter {
       else if (source.type === 'mysql') await source.conn.end();
       else if (source.type === 'mongodb') await source.conn.close();
       else if (source.type === 'redis') source.conn.disconnect();
-    } catch (_) { /* ignore */ }
+    } catch (_) {  }
   }
 
   _buildMongoUri(cfg) {

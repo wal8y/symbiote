@@ -1,15 +1,19 @@
 {
   "name": "venom-soc",
-  "version": "2.0.0",
-  "description": "Venom sits in front of any HTTP backend, records request events, and gives you a SOC console.",
+  "version": "1.7.12",
+  "description": "Symbiote sits in front of any HTTP backend. The process is the Rust binary in rust/.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/wal8y/symbiote.git"
   },
   "main": "index.js",
+  "bin": {
+    "symbiote": "bin/symbiote.js"
+  },
   "license": "MIT",
   "files": [
     "index.js",
+    "bin/",
     "lib/",
     "middleware/",
     "services/",
@@ -22,9 +26,14 @@
     "README.md"
   ],
   "scripts": {
-    "start": "node server.js",
-    "test": "node --test",
-    "test:auth": "bash scripts/test-auth-and-api.sh"
+    "start": "cargo run --manifest-path rust/Cargo.toml -p symbioted",
+    "console": "node server.js",
+    "setup": "node bin/symbiote.js setup",
+    "dev": "node --watch server.js",
+    "mcp": "cargo run --manifest-path rust/Cargo.toml -p symbioted -- mcp",
+    "test": "npm run test:rust && npm run test:node",
+    "test:rust": "cargo test --manifest-path rust/Cargo.toml --workspace",
+    "test:node": "node --test test/*.test.js"
   },
   "dependencies": {
     "@google/generative-ai": "^0.12.0",
@@ -50,5 +59,12 @@
   },
   "devDependencies": {
     "supertest": "^7.2.2"
+  },
+  "homepage": "https://github.com/wal8y/symbiote#readme",
+  "bugs": {
+    "url": "https://github.com/wal8y/symbiote/issues"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

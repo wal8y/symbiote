@@ -1,8 +1,3 @@
-/**
- * Maps detection signals to MITRE ATT&CK tactics & techniques.
- * @see https://attack.mitre.org/
- */
-
 const ANOMALY_MAP = {
   sql_injection:      { tactics: ['TA0001'], techniques: ['T1190'] },
   sql_timebased:      { tactics: ['TA0001'], techniques: ['T1190'] },
@@ -28,6 +23,7 @@ const ANOMALY_MAP = {
 };
 
 const TACTIC_LABELS = {
+  TA0043: 'Reconnaissance',
   TA0001: 'Initial Access',
   TA0002: 'Execution',
   TA0003: 'Persistence',

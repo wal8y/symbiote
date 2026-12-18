@@ -1,3 +1,4 @@
+const { redact } = require('../utils/redact');
 const EventEmitter = require('events');
 const crypto = require('crypto');
 const logAiService = require('../services/logAiService');
@@ -39,7 +40,7 @@ class RequestLogger {
       userAgent: req.get('user-agent'),
       statusCode: res.statusCode,
       responseTime: Date.now() - startTime,
-      requestBody: req.body ? JSON.stringify(req.body).substring(0, 500) : null,
+      requestBody: req.body ? JSON.stringify(redact(req.body)).substring(0, 500) : null,
       responseSize: responseData ? JSON.stringify(responseData).length : null,
       aiAnalysis: null,
       aiStatus: 'pending',

@@ -1,36 +1,31 @@
-/**
- * Geo globe — tracks request hits by lat/lon for client-side map rendering.
- */
-
 const MAX_POINTS = 300;
 const POINT_TTL_MS = 120000;
 
-/** Finer land regions [latMin, latMax, lonMin, lonMax] for equirectangular mask */
 const LAND_REGIONS = [
-  [-56, 13, -82, -34],   // South America
-  [12, 72, -168, -52],   // North America
-  [49, 72, -168, -52],   // Alaska
-  [14, 32, -118, -76],   // Mexico/Central
-  [35, 71, -12, 32],     // Europe
-  [36, 72, 22, 60],      // Russia Europe
-  [42, 82, 60, 180],     // Russia Asia
-  [18, 54, 73, 135],     // China/East Asia
-  [5, 28, 92, 110],      // SE Asia mainland
-  [-11, 25, 95, 141],    // Indonesia/Philippines
-  [30, 46, 129, 146],    // Japan
-  [20, 38, 68, 90],      // India subcontinent
-  [-35, 37, -18, 52],    // Africa
-  [-35, -22, 12, 52],    // Southern Africa
-  [-44, -10, 112, 154],  // Australia
-  [-48, -34, 166, 179],  // NZ
-  [60, 84, -75, -10],    // Greenland
-  [55, 72, -25, 60],     // Scandinavia/Arctic fringe
-  [25, 40, 34, 62],      // Middle East
-  [-26, -12, 43, 50],    // Madagascar
-  [17, 24, -88, -60],    // Caribbean
-  [51, 59, -11, 2],      // UK/Ireland
-  [40, 48, -6, 4],       // Iberia
-  [37, 47, 7, 19],       // Italy
+  [-56, 13, -82, -34],
+  [12, 72, -168, -52],
+  [49, 72, -168, -52],
+  [14, 32, -118, -76],
+  [35, 71, -12, 32],
+  [36, 72, 22, 60],
+  [42, 82, 60, 180],
+  [18, 54, 73, 135],
+  [5, 28, 92, 110],
+  [-11, 25, 95, 141],
+  [30, 46, 129, 146],
+  [20, 38, 68, 90],
+  [-35, 37, -18, 52],
+  [-35, -22, 12, 52],
+  [-44, -10, 112, 154],
+  [-48, -34, 166, 179],
+  [60, 84, -75, -10],
+  [55, 72, -25, 60],
+  [25, 40, 34, 62],
+  [-26, -12, 43, 50],
+  [17, 24, -88, -60],
+  [51, 59, -11, 2],
+  [40, 48, -6, 4],
+  [37, 47, 7, 19],
 ];
 
 function isLand(lat, lon) {

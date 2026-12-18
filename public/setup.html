@@ -8,6 +8,10 @@
   <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="ghosttrace.css">
+  <link rel="stylesheet" href="boot-intro.css">
+  <link rel="stylesheet" href="controls.css">
+  <script src="ascii-field.js"></script>
+  <script src="boot-intro.js"></script>
   <style>
     body {
       display: flex;
@@ -69,19 +73,18 @@
   </style>
 </head>
 <body>
+  <div class="sf-backdrop" aria-hidden="true"><canvas></canvas></div>
 
-  <button class="btn-sm theme-switch-login icon-btn" type="button" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
+  <button class="btn-sm theme-switch-login icon-btn sf-above" type="button" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
     <i class="fas fa-adjust"></i>
   </button>
 
-  <div class="login-container">
+  <div class="login-container sf-above">
     <div class="login-brand">
-      <img src="/assets/logo-light.png?v=symbiote" alt="Symbiote" class="brand-logo brand-logo--black">
-      <img src="/assets/logo-dark.png?v=symbiote" alt="Symbiote" class="brand-logo brand-logo--white">
-      <div class="brand-wordmark" style="align-items:center">
-        <span class="brand-name" style="font-size:22px">Symbiote</span>
-        <span class="brand-sub">SOC</span>
-      </div>
+      <img src="/assets/logo-on-dark.png?v=2" alt="Symbiote" class="brand-logo brand-logo--black">
+      <img src="/assets/logo-on-light.png?v=2" alt="Symbiote" class="brand-logo brand-logo--white">
+      <pre class="sf-wordmark" data-sf-word="SYMBIOTE" role="img" aria-label="Symbiote"></pre>
+      <div class="sf-sub">─── security operations center ───</div>
     </div>
 
     <div class="login-card">
@@ -113,6 +116,16 @@
 
   <script src="icons.js"></script>
   <script>
+    (function () {
+      const host = document.querySelector('.sf-backdrop');
+      if (!host || !window.SymbioteField) return;
+      const field = SymbioteField.mount(host.querySelector('canvas'), { quiet: document.querySelector('.login-container') });
+      document.addEventListener('pointerdown', (e) => {
+        if (!e.target.closest('.login-card, button, a, input')) field.ripple(e.clientX, e.clientY);
+      });
+    })();
+  </script>
+  <script>
     const html = document.documentElement;
     html.setAttribute('data-theme', localStorage.getItem('theme_preset') || 'dark');
     document.getElementById('themeBtn').onclick = () => {
@@ -126,7 +139,7 @@
         const res = await fetch('/api/auth/setup-status');
         const data = await res.json();
         if (!data.needsSetup) window.location.href = '/login.html';
-      } catch (_) { /* show form */ }
+      } catch (_) {  }
     })();
 
     document.getElementById('setupForm').addEventListener('submit', async (e) => {
