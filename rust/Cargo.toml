@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/symbiote-core",
+  "crates/symbiote-store",
+  "crates/symbiote-ai",
+  "crates/symbiote-cve",
+  "crates/symbiote-mcp",
+  "crates/symbiote-intel",
+  "crates/symbiote-dbguard",
+  "crates/symbiote-host",
+  "symbioted",
+]
+
+[workspace.package]
+version = "1.7.12"
+edition = "2021"
+license = "MIT"

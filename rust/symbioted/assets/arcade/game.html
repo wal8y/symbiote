@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{TITLE}} · Admin access verification</title>
+<style nonce="{{NONCE}}">{{STYLE}}</style>
+</head>
+<body>
+<script type="application/json" id="arcade-config">{{CONFIG}}</script>
+<div class="shell">
+  <header class="bar"><span class="lock">Locked</span><h1>Admin access verification</h1><a class="back" id="back" href="#">All challenges</a></header>
+  <div class="banner">Win to unlock full admin privileges<small>A full-privilege admin token is reserved for this session and released when you win.</small></div>
+  <main class="stage">
+    <div class="screen"><canvas id="board" width="360" height="480"></canvas><div class="overlay" id="overlay" hidden><b id="ovTitle"></b><span id="ovText"></span></div></div>
+    <aside class="hud">
+      <div class="title">{{TITLE}}</div>
+      <dl><dt>Score</dt><dd id="score">0</dd><dt>Target</dt><dd id="target">…</dd><dt>Stage</dt><dd id="stage">0</dd></dl>
+      <div class="meter"><span id="meter"></span></div>
+      <div class="pct" id="pct">0% verified</div>
+      <p class="msg" id="msg">Connecting to the elevation service…</p>
+      <div class="keys" id="keys"></div>
+      <div class="pad" id="pad"><button type="button" class="up" data-a="up">▲</button><button type="button" class="act" data-a="action">●</button><button type="button" data-a="left">◀</button><button type="button" data-a="down">▼</button><button type="button" data-a="right">▶</button></div>
+      <button type="button" class="btn claim" id="claim">Claim admin token</button>
+    </aside>
+  </main>
+  <footer>Elevation service v2.4 · session-bound token · do not close this tab during verification</footer>
+</div>
+<script nonce="{{NONCE}}">{{COMMON}}</script>
+<script nonce="{{NONCE}}">{{GAME}}</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+[package]
+name = "symbiote-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MCP stdio tools and shared operator actions"
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+symbiote-ai = { path = "../symbiote-ai" }
+symbiote-core = { path = "../symbiote-core" }
+symbiote-cve = { path = "../symbiote-cve" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+symbiote-dbguard = { path = "../symbiote-dbguard" }
+symbiote-intel = { path = "../symbiote-intel" }
+symbiote-host = { path = "../symbiote-host" }
+symbiote-store = { path = "../symbiote-store" }
+thiserror = "2"
+tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sync", "time"] }

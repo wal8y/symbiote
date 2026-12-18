@@ -1,0 +1,27 @@
+# Copy to symbiote.toml. Environment variables win over this file.
+# SYMBIOTE_CONFIG can point at a different path.
+
+console_port = 3001
+proxy_port = 8080
+host = "0.0.0.0"
+data_dir = "data"
+
+# 40 is one high finding (XSS, path traversal). A single critical finding is 60.
+block_threshold = 40
+alert_threshold = 40
+rate_limit_per_window = 120
+rate_limit_window_ms = 60000
+body_limit_bytes = 1048576
+event_retention_days = 14
+production = false
+trust_proxy = false
+
+ai_route_prefixes = ["/v1/chat", "/api/ai"]
+
+# [[services]]
+# name = "billing-api"
+# upstream = "http://127.0.0.1:4000"
+# repo = "/absolute/path/to/repo"
+# auto_apply_patches = false
+
+# watch_repos = ["/absolute/path/to/another/repo"]

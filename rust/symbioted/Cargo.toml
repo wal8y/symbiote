@@ -1,0 +1,38 @@
+[package]
+name = "symbioted"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Symbiote console, proxy, and process entrypoint"
+
+[[bin]]
+name = "symbiote"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+flate2 = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+hex = "0.4"
+http = "1"
+http-body-util = "0.1"
+jsonwebtoken = "9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+symbiote-ai = { path = "../crates/symbiote-ai" }
+symbiote-core = { path = "../crates/symbiote-core" }
+symbiote-cve = { path = "../crates/symbiote-cve" }
+symbiote-mcp = { path = "../crates/symbiote-mcp" }
+symbiote-intel = { path = "../crates/symbiote-intel" }
+symbiote-host = { path = "../crates/symbiote-host" }
+symbiote-store = { path = "../crates/symbiote-store" }
+tokio = { version = "1", features = ["full"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
