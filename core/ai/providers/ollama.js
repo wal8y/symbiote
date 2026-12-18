@@ -24,7 +24,12 @@ async function complete({ baseUrl, model, system, user, maxTokens, temperature }
 
   const data = await safeJson(resp);
   if (!resp.ok) throw new Error(data?.error || `Ollama HTTP ${resp.status}`);
-  return data.message?.content || data.response || '';
+  const text = data.message?.content || data.response || '';
+  if (data.prompt_eval_count === undefined && data.eval_count === undefined) return text;
+  return {
+    text,
+    usage: { input: Number(data.prompt_eval_count) || 0, output: Number(data.eval_count) || 0, estimated: false },
+  };
 }
 
 async function* stream({ baseUrl, model, system, user, temperature }) {
@@ -52,7 +57,8 @@ async function* stream({ baseUrl, model, system, user, temperature }) {
 
   const reader = resp.body?.getReader?.();
   if (!reader) {
-    yield await complete({ baseUrl, model, system, user, temperature });
+    const full = await complete({ baseUrl, model, system, user, temperature });
+    yield typeof full === 'string' ? full : full.text;
     return;
   }
 
@@ -68,6 +74,9 @@ async function* stream({ baseUrl, model, system, user, temperature }) {
       try {
         const parsed = JSON.parse(line);
         if (parsed.message?.content) yield parsed.message.content;
+        if (parsed.done && (parsed.eval_count !== undefined || parsed.prompt_eval_count !== undefined)) {
+          yield { usage: { input: Number(parsed.prompt_eval_count) || 0, output: Number(parsed.eval_count) || 0, estimated: false } };
+        }
       } catch (_) { buffer += line; }
     }
   }

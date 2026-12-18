@@ -32,7 +32,13 @@ async function complete({ apiKey, baseUrl, model, system, user, jsonMode, maxTok
   if (!resp.ok) {
     throw new Error(data?.error?.message || data?.message || `HTTP ${resp.status}`);
   }
-  return data.choices?.[0]?.message?.content || '';
+  const text = data.choices?.[0]?.message?.content || '';
+  if (!data.usage) return text;
+  return {
+    text,
+    model: data.model || model,
+    usage: { input: Number(data.usage.prompt_tokens) || 0, output: Number(data.usage.completion_tokens) || 0, estimated: false },
+  };
 }
 
 async function* stream(opts) {
@@ -67,7 +73,8 @@ async function* stream(opts) {
 
   const reader = resp.body?.getReader?.();
   if (!reader) {
-    yield await complete(opts);
+    const full = await complete(opts);
+    yield typeof full === 'string' ? full : full.text;
     return;
   }
 
@@ -87,7 +94,7 @@ async function* stream(opts) {
         const parsed = JSON.parse(payload);
         const delta = parsed.choices?.[0]?.delta?.content;
         if (delta) yield delta;
-      } catch (_) { /* skip */ }
+      } catch (_) {  }
     }
   }
 }

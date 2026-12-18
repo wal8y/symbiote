@@ -28,7 +28,17 @@ async function complete({ apiKey, model, system, user, maxTokens, temperature })
     throw new Error(data?.error?.message || `Anthropic HTTP ${resp.status}`);
   }
   const block = data.content?.find((b) => b.type === 'text');
-  return block?.text || '';
+  const text = block?.text || '';
+  if (!data.usage) return text;
+  return {
+    text,
+    model: data.model || model,
+    usage: {
+      input: (Number(data.usage.input_tokens) || 0) + (Number(data.usage.cache_creation_input_tokens) || 0) + (Number(data.usage.cache_read_input_tokens) || 0),
+      output: Number(data.usage.output_tokens) || 0,
+      estimated: false,
+    },
+  };
 }
 
 async function safeJson(resp) {

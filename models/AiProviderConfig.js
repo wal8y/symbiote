@@ -10,7 +10,7 @@ const AiProviderConfig = sequelize.define('AiProviderConfig', {
   },
   name: { type: DataTypes.STRING(128), allowNull: false },
   provider: {
-    type: enumType(['openai', 'anthropic', 'gemini', 'grok', 'ollama', 'custom']),
+    type: enumType(['openai', 'anthropic', 'gemini', 'grok', 'ollama', 'custom', 'claude-code', 'codex', 'gemini-cli', 'mcp-sampling']),
     allowNull: false,
   },
   apiKey: { type: DataTypes.TEXT, allowNull: true },

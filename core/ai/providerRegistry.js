@@ -1,17 +1,16 @@
-/**
- * Pluggable AI provider registry — OpenAI, Claude, Gemini, Grok, Ollama, custom.
- */
-
 const openaiAdapter = require('./providers/openaiCompatible');
 const anthropicAdapter = require('./providers/anthropic');
 const geminiAdapter = require('./providers/gemini');
 const ollamaAdapter = require('./providers/ollama');
+const agentAdapter = require('./providers/agent');
+const samplingAdapter = require('./providers/mcpSampling');
+const { estimateTokens } = require('../../lib/aiLimits');
 
 const PROVIDER_META = {
   openai: {
     id: 'openai',
     name: 'OpenAI',
-    description: 'GPT-4o, GPT-4, GPT-3.5',
+    description: 'GPT models',
     defaultModel: 'gpt-4o-mini',
     defaultBaseUrl: 'https://api.openai.com/v1',
     adapter: 'openai_compatible',
@@ -21,25 +20,25 @@ const PROVIDER_META = {
   anthropic: {
     id: 'anthropic',
     name: 'Anthropic Claude',
-    description: 'Claude 3.5 Sonnet, Haiku, Opus',
-    defaultModel: 'claude-3-5-sonnet-20241022',
+    description: 'Claude Opus, Sonnet and Haiku',
+    defaultModel: 'claude-sonnet-5-5',
     adapter: 'anthropic',
     envKey: 'ANTHROPIC_API_KEY',
-    models: ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-3-opus-20240229'],
+    models: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'],
   },
   gemini: {
     id: 'gemini',
     name: 'Google Gemini',
-    description: 'Gemini 1.5 Flash / Pro',
-    defaultModel: 'gemini-1.5-flash',
+    description: 'Gemini Flash and Pro',
+    defaultModel: 'gemini-2.5-flash',
     adapter: 'gemini',
     envKey: 'GEMINI_API_KEY',
-    models: ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-2.0-flash'],
+    models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
   },
   grok: {
     id: 'grok',
     name: 'xAI Grok',
-    description: 'Grok via OpenAI-compatible API',
+    description: 'Grok models',
     defaultModel: 'grok-2-latest',
     defaultBaseUrl: 'https://api.x.ai/v1',
     adapter: 'openai_compatible',
@@ -49,7 +48,7 @@ const PROVIDER_META = {
   ollama: {
     id: 'ollama',
     name: 'Ollama (Local)',
-    description: 'Run Llama, Mistral, etc. locally',
+    description: 'Local models, no key',
     defaultModel: 'llama3',
     defaultBaseUrl: 'http://localhost:11434',
     adapter: 'ollama',
@@ -66,13 +65,79 @@ const PROVIDER_META = {
     envKey: 'CUSTOM_AI_API_KEY',
     models: [],
   },
+  'claude-code': {
+    id: 'claude-code',
+    name: 'Claude Code',
+    description: 'Signed-in Claude Code, headless',
+    defaultModel: 'sonnet',
+    adapter: 'agent',
+    kind: 'agent',
+    envKey: null,
+    keyOptional: true,
+    accountEnv: 'CLAUDE_CONFIG_DIR',
+    defaultBinary: 'claude',
+    models: ['sonnet', 'opus', 'haiku'],
+  },
+  codex: {
+    id: 'codex',
+    name: 'Codex CLI',
+    description: 'codex exec, read-only sandbox',
+    defaultModel: '',
+    adapter: 'agent',
+    kind: 'agent',
+    envKey: null,
+    keyOptional: true,
+    accountEnv: 'CODEX_HOME',
+    defaultBinary: 'codex',
+    untested: true,
+    models: ['gpt-5-codex', 'gpt-5'],
+  },
+  'gemini-cli': {
+    id: 'gemini-cli',
+    name: 'Gemini CLI',
+    description: 'gemini, Symbiote tools only',
+    defaultModel: 'gemini-2.5-pro',
+    adapter: 'agent',
+    kind: 'agent',
+    envKey: null,
+    keyOptional: true,
+    accountEnv: 'HOME',
+    defaultBinary: 'gemini',
+    untested: true,
+    models: ['gemini-2.5-pro', 'gemini-2.5-flash'],
+  },
+  'mcp-sampling': {
+    id: 'mcp-sampling',
+    name: 'MCP client model',
+    description: 'Sampling from a connected client',
+    defaultModel: '',
+    adapter: 'sampling',
+    kind: 'sampling',
+    envKey: null,
+    keyOptional: true,
+    models: [],
+  },
 };
+
+const PROVIDER_IDS = Object.keys(PROVIDER_META);
+
+function needsKey(provider) {
+  const meta = PROVIDER_META[provider];
+  if (!meta) return true;
+  return !(provider === 'ollama' || meta.keyOptional);
+}
+
+function kindOf(provider) {
+  return PROVIDER_META[provider]?.kind || 'api';
+}
 
 function getAdapter(type) {
   switch (type) {
     case 'anthropic': return anthropicAdapter;
     case 'gemini': return geminiAdapter;
     case 'ollama': return ollamaAdapter;
+    case 'agent': return agentAdapter;
+    case 'sampling': return samplingAdapter;
     case 'openai_compatible':
     default: return openaiAdapter;
   }
@@ -86,6 +151,11 @@ function listProviders() {
     defaultModel: p.defaultModel,
     defaultBaseUrl: p.defaultBaseUrl,
     models: p.models,
+    kind: p.kind || 'api',
+    keyOptional: Boolean(p.keyOptional) || p.id === 'ollama',
+    accountEnv: p.accountEnv || null,
+    defaultBinary: p.defaultBinary || null,
+    untested: Boolean(p.untested),
   }));
 }
 
@@ -98,17 +168,27 @@ function resolveConfig(config) {
     model: config.model || meta.defaultModel,
     baseUrl: config.baseUrl || meta.defaultBaseUrl,
     apiKey: config.apiKey || (meta.envKey ? process.env[meta.envKey] : '') || '',
+    kind: meta.kind || 'api',
     adapterType,
     adapter: getAdapter(adapterType),
   };
 }
 
-async function complete(config, { system, user, jsonMode = false, maxTokens = 2048, temperature = 0.3 }) {
+function normalizeResult(raw, { system, user }) {
+  const result = typeof raw === 'string' ? { text: raw } : (raw || { text: '' });
+  const text = result.text || '';
+  const usage = result.usage && (result.usage.input || result.usage.output || result.usage.estimated === false)
+    ? { input: result.usage.input || 0, output: result.usage.output || 0, estimated: Boolean(result.usage.estimated), costUsd: result.usage.costUsd }
+    : { input: estimateTokens(`${system || ''}${user || ''}`), output: estimateTokens(text), estimated: true };
+  return { text, usage, model: result.model || null };
+}
+
+async function complete(config, { system, user, jsonMode = false, maxTokens = 2048, temperature = 0.3, budgetUsd = null }) {
   const resolved = resolveConfig(config);
-  if (!resolved.apiKey && resolved.provider !== 'ollama') {
+  if (!resolved.apiKey && needsKey(resolved.provider)) {
     throw new Error(`API key required for provider "${resolved.provider}"`);
   }
-  const text = await resolved.adapter.complete({
+  const raw = await resolved.adapter.complete({
     apiKey: resolved.apiKey,
     baseUrl: resolved.baseUrl,
     model: resolved.model,
@@ -117,20 +197,28 @@ async function complete(config, { system, user, jsonMode = false, maxTokens = 20
     jsonMode,
     maxTokens,
     temperature,
+    budgetUsd,
+    config: resolved,
   });
+  const out = normalizeResult(raw, { system, user });
   return {
-    text,
+    text: out.text,
     provider: resolved.provider,
-    model: resolved.model,
+    model: out.model || resolved.model,
+    usage: out.usage,
   };
 }
 
-async function* stream(config, { system, user, maxTokens = 2048, temperature = 0.3 }) {
+async function* stream(config, { system, user, maxTokens = 2048, temperature = 0.3, budgetUsd = null }) {
   const resolved = resolveConfig(config);
   if (!resolved.adapter.stream) {
-    const result = await complete(config, { system, user, maxTokens, temperature });
+    const result = await complete(config, { system, user, maxTokens, temperature, budgetUsd });
     yield result.text;
+    yield { usage: result.usage, model: result.model };
     return;
+  }
+  if (!resolved.apiKey && needsKey(resolved.provider)) {
+    throw new Error(`API key required for provider "${resolved.provider}"`);
   }
   yield* resolved.adapter.stream({
     apiKey: resolved.apiKey,
@@ -140,12 +228,22 @@ async function* stream(config, { system, user, maxTokens = 2048, temperature = 0
     user,
     maxTokens,
     temperature,
+    budgetUsd,
+    config: resolved,
   });
 }
 
 async function testConnection(config) {
   const resolved = resolveConfig(config);
   const start = Date.now();
+  if (resolved.adapter.test) {
+    try {
+      const out = await resolved.adapter.test(resolved);
+      return { ok: true, latencyMs: out.latencyMs, sample: out.sample, provider: resolved.provider, model: resolved.model, probe: resolved.kind === 'agent' ? 'version' : 'bridges' };
+    } catch (err) {
+      return { ok: false, latencyMs: Date.now() - start, error: err.message, provider: resolved.provider };
+    }
+  }
   try {
     const { text } = await complete(config, {
       system: 'You are a test assistant.',
@@ -167,6 +265,9 @@ async function testConnection(config) {
 
 module.exports = {
   PROVIDER_META,
+  PROVIDER_IDS,
+  needsKey,
+  kindOf,
   listProviders,
   resolveConfig,
   complete,

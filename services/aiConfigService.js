@@ -1,12 +1,16 @@
+const path = require('path');
 const { AiProviderConfig } = require('../models');
-const { isDbReady } = require('../config/database');
-const { PROVIDER_META } = require('../core/ai/providerRegistry');
+const { isDbReady, sequelize } = require('../config/database');
+const { PROVIDER_META, PROVIDER_IDS, needsKey, kindOf } = require('../core/ai/providerRegistry');
+const { normalizeLimits, positiveInt } = require('../lib/aiLimits');
+const identity = require('../core/ai/agentIdentity');
 
 let memoryConfigs = [];
 let memorySettings = {
   liveLogAnalysis: process.env.AI_LIVE_LOGS !== 'false',
   fallbackChain: true,
 };
+let enumChecked = false;
 
 function maskKey(key) {
   if (!key || key.length < 8) return key ? '••••••••' : '';
@@ -70,21 +74,47 @@ async function seedFromEnv() {
   }
 }
 
+function publicView(raw) {
+  const j = { ...raw, options: { ...(raw.options || {}) } };
+  const agent = j.options.agent ? { ...j.options.agent } : null;
+  if (agent) {
+    agent.hasToken = Boolean(agent.token);
+    delete agent.token;
+    j.options.agent = agent;
+  }
+  j.kind = kindOf(j.provider);
+  j.hasApiKey = !!(raw.apiKey && raw.apiKey.length > 0) || !needsKey(j.provider);
+  j.apiKey = maskKey(raw.apiKey);
+  return j;
+}
+
+function plain(r) {
+  return r && r.toJSON ? r.toJSON() : { ...r };
+}
+
 async function list({ includeSecrets = false } = {}) {
   let rows = [];
   if (isDbReady()) {
     rows = await AiProviderConfig.findAll({ order: [['priority', 'ASC'], ['name', 'ASC']] });
   } else {
-    rows = memoryConfigs.length ? memoryConfigs : configFromEnv();
+    rows = [...memoryConfigs, ...configFromEnv()];
   }
 
   return rows.map((r) => {
-    const raw = r.toJSON ? r.toJSON() : { ...r };
-    const j = { ...raw };
-    j.hasApiKey = !!(raw.apiKey && raw.apiKey.length > 0) || j.provider === 'ollama';
-    if (!includeSecrets) j.apiKey = maskKey(raw.apiKey);
-    return j;
+    const raw = plain(r);
+    if (!includeSecrets) return publicView(raw);
+    return { ...raw, kind: kindOf(raw.provider), hasApiKey: !!(raw.apiKey && raw.apiKey.length > 0) || !needsKey(raw.provider) };
   });
+}
+
+async function getById(id, { includeSecrets = true } = {}) {
+  if (!id) return null;
+  if (isDbReady() && !String(id).startsWith('env-')) {
+    const row = await AiProviderConfig.findByPk(id).catch(() => null);
+    if (row) return includeSecrets ? plain(row) : publicView(plain(row));
+  }
+  const all = await list({ includeSecrets });
+  return all.find((c) => c.id === id) || null;
 }
 
 async function getDefault() {
@@ -95,8 +125,19 @@ async function getDefault() {
     }
     if (row) return row.toJSON();
   }
-  const env = configFromEnv();
-  return env[0] || memoryConfigs.find((c) => c.enabled) || null;
+  return memoryConfigs.find((c) => c.isDefault && c.enabled !== false)
+    || memoryConfigs.find((c) => c.enabled !== false)
+    || configFromEnv()[0]
+    || null;
+}
+
+function usable(c) {
+  return Boolean(c.apiKey) || !needsKey(c.provider);
+}
+
+function byDefaultThenPriority(a, b) {
+  if (Boolean(a.isDefault) !== Boolean(b.isDefault)) return a.isDefault ? -1 : 1;
+  return (a.priority || 0) - (b.priority || 0);
 }
 
 async function getFallbackChain() {
@@ -105,67 +146,170 @@ async function getFallbackChain() {
       where: { enabled: true },
       order: [['priority', 'ASC']],
     });
-    return rows.map((r) => r.toJSON()).filter((c) => c.apiKey || c.provider === 'ollama');
+    return rows.map((r) => r.toJSON()).filter(usable).sort(byDefaultThenPriority);
   }
-  const env = configFromEnv();
-  if (env.length) return env;
-  return memoryConfigs.filter((c) => c.enabled !== false);
+  return [
+    ...memoryConfigs.filter((c) => c.enabled !== false && usable(c)).sort(byDefaultThenPriority),
+    ...configFromEnv(),
+  ];
+}
+
+function cleanPath(value, label) {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value !== 'string' || value.length > 512 || /[\0\r\n]/.test(value)) {
+    throw Object.assign(new Error(`${label} is not a valid path`), { status: 400 });
+  }
+  return value.trim();
+}
+
+function cleanAgent(input, previous, provider) {
+  const kind = kindOf(provider);
+  if (kind === 'api') return undefined;
+  const src = input && typeof input === 'object' ? input : {};
+  const out = {};
+  if (kind === 'agent') {
+    const binary = cleanPath(src.binary, 'Binary path');
+    if (binary && /[\\/]/.test(binary) && !path.isAbsolute(binary)) {
+      throw Object.assign(new Error('Binary path must be absolute or a plain command name'), { status: 400 });
+    }
+    out.binary = binary || PROVIDER_META[provider]?.defaultBinary || '';
+    const configDir = cleanPath(src.configDir, 'Account folder');
+    if (configDir && !path.isAbsolute(configDir)) {
+      throw Object.assign(new Error('Account folder must be an absolute path'), { status: 400 });
+    }
+    out.configDir = configDir;
+    out.capabilities = identity.cleanCapabilities(src.capabilities ?? previous?.capabilities);
+    out.maxTurns = Math.min(positiveInt(src.maxTurns) || 6, 50);
+  }
+  if (kind === 'sampling') {
+    out.bridge = typeof src.bridge === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(src.bridge) ? src.bridge : '';
+  }
+  out.timeoutSec = Math.min(positiveInt(src.timeoutSec) || (kind === 'agent' ? 180 : 120), kind === 'agent' ? 1800 : 300);
+  if (previous?.token) out.token = previous.token;
+  if (previous?.identity) out.identity = previous.identity;
+  return out;
+}
+
+function cleanOptions(input, previous, provider) {
+  const src = input && typeof input === 'object' ? input : {};
+  const prev = previous || {};
+  const out = { ...memorySettings, ...prev };
+  for (const key of ['temperature', 'maxTokens', 'liveLogAnalysis', 'analyzeSlowMs', 'analyzeStatusCodes']) {
+    if (src[key] !== undefined) out[key] = src[key];
+  }
+  if (src.accountLabel !== undefined) {
+    out.accountLabel = typeof src.accountLabel === 'string' ? src.accountLabel.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60) : '';
+  }
+  if (src.limits !== undefined || prev.limits) out.limits = normalizeLimits(src.limits !== undefined ? src.limits : prev.limits);
+  const agent = cleanAgent(src.agent !== undefined ? src.agent : prev.agent, prev.agent, provider);
+  if (agent) out.agent = agent;
+  else delete out.agent;
+  return out;
+}
+
+async function ensureEnumValue(provider) {
+  if (enumChecked || !isDbReady() || sequelize.getDialect() !== 'postgres') return;
+  enumChecked = true;
+  for (const value of PROVIDER_IDS) {
+    try {
+      await sequelize.query(`ALTER TYPE "enum_ai_provider_configs_provider" ADD VALUE IF NOT EXISTS '${value.replace(/'/g, '')}'`);
+    } catch (err) {
+      if (value === provider) console.warn(`Could not extend the provider enum: ${err.message}`);
+    }
+  }
+}
+
+async function attachIdentity(saved) {
+  if (kindOf(saved.provider) !== 'agent' || saved.enabled === false) return saved;
+  const agent = saved.options?.agent || {};
+  try {
+    const created = await identity.provision(saved, { rotate: !agent.token });
+    const next = { ...agent, identity: { email: created.email, capabilities: created.capabilities, at: new Date().toISOString() } };
+    delete next.identityError;
+    if (created.token) next.token = created.token;
+    return await patchOptions(saved.id, { agent: next });
+  } catch (err) {
+    return await patchOptions(saved.id, { agent: { ...agent, identityError: err.message.slice(0, 300) } });
+  }
+}
+
+async function patchOptions(id, patch) {
+  if (isDbReady() && !String(id).startsWith('ai-')) {
+    const row = await AiProviderConfig.findByPk(id);
+    if (!row) return null;
+    row.options = { ...(row.options || {}), ...patch };
+    row.changed('options', true);
+    await row.save();
+    return row.toJSON();
+  }
+  const idx = memoryConfigs.findIndex((c) => c.id === id);
+  if (idx < 0) return null;
+  memoryConfigs[idx] = { ...memoryConfigs[idx], options: { ...(memoryConfigs[idx].options || {}), ...patch } };
+  return memoryConfigs[idx];
+}
+
+async function storeAgentToken(id, token, info = {}) {
+  const current = await getById(id);
+  if (!current) return null;
+  const agent = { ...(current.options?.agent || {}), token };
+  if (info.email) agent.identity = { email: info.email, capabilities: info.capabilities, at: new Date().toISOString() };
+  delete agent.identityError;
+  return patchOptions(id, { agent });
 }
 
 async function upsert(data) {
+  const provider = data.provider;
+  if (!PROVIDER_IDS.includes(provider)) {
+    throw Object.assign(new Error(`Unknown provider "${String(provider).slice(0, 40)}"`), { status: 400 });
+  }
+  const existing = data.id && !String(data.id).startsWith('env-') ? await getById(data.id) : null;
   const payload = {
-    name: data.name,
-    provider: data.provider,
+    name: String(data.name || PROVIDER_META[provider].name).slice(0, 128),
+    provider,
     apiKey: data.apiKey,
     baseUrl: data.baseUrl,
     model: data.model,
     enabled: data.enabled !== false,
     isDefault: !!data.isDefault,
-    priority: data.priority ?? 0,
-    options: { ...memorySettings, ...(data.options || {}) },
+    priority: Number.isFinite(Number(data.priority)) ? Number(data.priority) : (existing?.priority ?? 0),
+    options: cleanOptions(data.options, existing?.provider === provider ? existing.options : null, provider),
   };
+  if (!data.apiKey || String(data.apiKey).includes('•')) delete payload.apiKey;
 
+  let saved;
   if (isDbReady()) {
+    await ensureEnumValue(provider);
     if (data.isDefault) {
       await AiProviderConfig.update({ isDefault: false }, { where: {} });
     }
-    let row;
-    if (data.id && !String(data.id).startsWith('env-')) {
-      row = await AiProviderConfig.findByPk(data.id);
-      if (row) {
-        if (!data.apiKey || data.apiKey.includes('•')) delete payload.apiKey;
-        await row.update(payload);
-      } else {
-        row = await AiProviderConfig.create(payload);
-      }
-    } else {
-      row = await AiProviderConfig.create(payload);
-    }
-    const j = row.toJSON();
-    j.apiKey = maskKey(j.apiKey);
-    return j;
+    let row = existing ? await AiProviderConfig.findByPk(existing.id) : null;
+    if (row) await row.update(payload);
+    else row = await AiProviderConfig.create(payload);
+    saved = row.toJSON();
+  } else if (existing && memoryConfigs.some((c) => c.id === existing.id)) {
+    if (data.isDefault) memoryConfigs = memoryConfigs.map((c) => ({ ...c, isDefault: false }));
+    const idx = memoryConfigs.findIndex((c) => c.id === existing.id);
+    memoryConfigs[idx] = { ...memoryConfigs[idx], ...payload };
+    saved = memoryConfigs[idx];
+  } else {
+    if (data.isDefault) memoryConfigs = memoryConfigs.map((c) => ({ ...c, isDefault: false }));
+    saved = { id: `ai-${Date.now()}${Math.floor(Math.random() * 1000)}`, ...payload };
+    memoryConfigs.push(saved);
   }
-
-  if (data.id) {
-    const idx = memoryConfigs.findIndex((c) => c.id === data.id);
-    if (idx >= 0) {
-      if (!data.apiKey || data.apiKey.includes('•')) delete payload.apiKey;
-      memoryConfigs[idx] = { ...memoryConfigs[idx], ...payload };
-      return memoryConfigs[idx];
-    }
-  }
-  const mem = { id: `ai-${Date.now()}`, ...payload };
-  memoryConfigs.push(mem);
-  return mem;
+  const final = (await attachIdentity(saved)) || saved;
+  return publicView(plain(final));
 }
 
 async function remove(id) {
   if (String(id).startsWith('env-')) throw new Error('Cannot delete env-based config');
+  const existing = await getById(id);
+  if (existing && kindOf(existing.provider) === 'agent') await identity.retire(existing);
   if (isDbReady()) {
     await AiProviderConfig.destroy({ where: { id } });
-    return true;
+  } else {
+    memoryConfigs = memoryConfigs.filter((c) => c.id !== id);
   }
-  memoryConfigs = memoryConfigs.filter((c) => c.id !== id);
+  try { await require('../lib/aiUsage').defaultStore.forget(id); } catch (_) {  }
   return true;
 }
 
@@ -174,18 +318,29 @@ function getGlobalSettings() {
 }
 
 function updateGlobalSettings(patch) {
-  memorySettings = { ...memorySettings, ...patch };
+  const allowed = {};
+  for (const key of ['liveLogAnalysis', 'fallbackChain', 'analyzeSlowMs']) if (patch && patch[key] !== undefined) allowed[key] = patch[key];
+  memorySettings = { ...memorySettings, ...allowed };
   return memorySettings;
+}
+
+function resetMemory() {
+  memoryConfigs = [];
 }
 
 module.exports = {
   seedFromEnv,
   list,
+  getById,
   getDefault,
   getFallbackChain,
   upsert,
   remove,
+  storeAgentToken,
   getGlobalSettings,
   updateGlobalSettings,
   maskKey,
+  publicView,
+  cleanOptions,
+  resetMemory,
 };
