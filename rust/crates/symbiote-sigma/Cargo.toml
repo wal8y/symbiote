@@ -1,0 +1,13 @@
+[package]
+name = "symbiote-sigma"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Sigma rule parser and matcher for Symbiote"
+
+[dependencies]
+aho-corasick = "1"
+base64 = "0.22"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+yaml-rust2 = { version = "0.10", default-features = false }

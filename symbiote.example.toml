@@ -1,10 +1,12 @@
-# Copy to symbiote.toml. Environment variables win over this file.
-# SYMBIOTE_CONFIG can point at a different path.
+# Symbiote looks for SYMBIOTE_CONFIG, then ./symbiote.toml, ./rust/symbiote.toml,
+# and symbiote.toml in the user configuration folder (where `symbiote setup`
+# writes it). Environment variables win over this file. Every key is optional.
 
 console_port = 3001
 proxy_port = 8080
-host = "0.0.0.0"
-data_dir = "data"
+console_host = "127.0.0.1"
+proxy_host = "0.0.0.0"
+# data_dir = "/var/lib/symbiote"
 
 # 40 is one high finding (XSS, path traversal). A single critical finding is 60.
 block_threshold = 40
@@ -15,6 +17,8 @@ body_limit_bytes = 1048576
 event_retention_days = 14
 production = false
 trust_proxy = false
+# jwt_secret = "at least 32 random characters"
+# ingest_key = "key for POST /api/v1/events"
 
 ai_route_prefixes = ["/v1/chat", "/api/ai"]
 

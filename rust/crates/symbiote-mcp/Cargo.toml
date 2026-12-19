@@ -16,6 +16,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 symbiote-dbguard = { path = "../symbiote-dbguard" }
 symbiote-intel = { path = "../symbiote-intel" }
 symbiote-host = { path = "../symbiote-host" }
+symbiote-sigma = { path = "../symbiote-sigma" }
 symbiote-store = { path = "../symbiote-store" }
 thiserror = "2"
 tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sync", "time"] }

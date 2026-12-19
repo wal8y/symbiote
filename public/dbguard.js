@@ -124,11 +124,7 @@
       await Promise.all([loadFindings(), loadThreats()]);
       banner(null);
     } catch (err) {
-      if (err.code === 'not_configured' || err.code === 'unreachable') {
-        banner(`<b>Symbiote core not connected.</b> ${esc(err.message)}. Start the core and set <code>SYMBIOTE_CORE_TOKEN</code> (see the README).`);
-      } else {
-        banner(esc(err.message));
-      }
+      banner(esc(err.message));
     }
   }
 

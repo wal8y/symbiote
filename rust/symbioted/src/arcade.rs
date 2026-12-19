@@ -19,12 +19,12 @@ pub const RULE: &str = "arcade_trap";
 const TARPIT_SLOTS: usize = 64;
 
 const LOBBY: &str = include_str!("../assets/arcade/lobby.html");
-const GAME: &str = include_str!("../assets/arcade/game.html");
-const STYLE: &str = include_str!("../assets/arcade/arcade.css");
-const COMMON: &str = include_str!("../assets/arcade/common.js");
-const HEXWORM: &str = include_str!("../assets/arcade/hexworm.js");
-const VOLLEY: &str = include_str!("../assets/arcade/volley.js");
-const STACKFALL: &str = include_str!("../assets/arcade/stackfall.js");
+pub(crate) const GAME: &str = include_str!("../assets/arcade/game.html");
+pub(crate) const STYLE: &str = include_str!("../assets/arcade/arcade.css");
+pub(crate) const COMMON: &str = include_str!("../assets/arcade/common.js");
+pub(crate) const HEXWORM: &str = include_str!("../assets/arcade/hexworm.js");
+pub(crate) const VOLLEY: &str = include_str!("../assets/arcade/volley.js");
+pub(crate) const STACKFALL: &str = include_str!("../assets/arcade/stackfall.js");
 
 pub struct ArcadeTrap {
     engine: Mutex<Arcade>,

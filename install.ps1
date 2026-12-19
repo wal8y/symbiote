@@ -32,11 +32,35 @@ function Invoke-Native([string]$File, [string[]]$Arguments) {
 function Get-Download([string]$Url, [string]$OutFile) {
     if (-not $Url.StartsWith('https://')) { Stop-Symbiote "Refusing a non-HTTPS download: $Url" }
     try {
+        $ProgressPreference = 'SilentlyContinue'
         Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing -MaximumRedirection 10
         return $true
     } catch {
         return $false
     }
+}
+
+function Get-Asset {
+    $arch = $env:PROCESSOR_ARCHITECTURE
+    if ($env:PROCESSOR_ARCHITEW6432) { $arch = $env:PROCESSOR_ARCHITEW6432 }
+    if ($arch -ne 'AMD64') {
+        if ($arch -eq 'ARM64') { Write-Symbiote 'no native ARM64 build yet; installing the x86_64 build, which runs under emulation' 'dim' }
+        else { Stop-Symbiote "Unsupported CPU $arch" }
+    }
+    return 'symbiote-windows-x86_64.exe'
+}
+
+function Build-FromSource([string]$Repo, [string]$Ref, [string]$Tmp, [string]$OutFile) {
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Stop-Symbiote 'git is required to build from source. Install it with: winget install --id Git.Git -e' }
+    $cargo = Get-Command cargo -ErrorAction SilentlyContinue
+    $cargoPath = if ($cargo) { $cargo.Source } else { Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe' }
+    if (-not (Test-Path $cargoPath)) { Stop-Symbiote 'Rust is required to build from source. Install it from https://rustup.rs, then run this again.' }
+    $src = Join-Path $Tmp 'src'
+    Write-Symbiote "cloning $Repo ($Ref)"
+    Invoke-Native git @('clone', '--quiet', '--depth', '1', '--branch', $Ref, "$Repo.git", $src)
+    Write-Symbiote 'building with cargo (a few minutes)'
+    Invoke-Native $cargoPath @('build', '--release', '--locked', '-p', 'symbioted', '--manifest-path', (Join-Path $src 'rust\Cargo.toml'))
+    Copy-Item -Force (Join-Path $src 'rust\target\release\symbiote.exe') $OutFile
 }
 
 function Install-Symbiote {
@@ -45,97 +69,72 @@ function Install-Symbiote {
     $repo = Get-SymbioteSetting 'SYMBIOTE_REPO' 'https://github.com/wal8y/symbiote'
     $ref = Get-SymbioteSetting 'SYMBIOTE_REF' 'main'
     $version = Get-SymbioteSetting 'SYMBIOTE_VERSION' 'latest'
-    $root = Get-SymbioteSetting 'SYMBIOTE_HOME' (Join-Path $env:USERPROFILE '.symbiote')
-    $app = Join-Path $root 'app'
-    $binDir = Join-Path $root 'bin'
-    $cmdDir = Join-Path $root 'cmd'
+    $fromSource = (Get-SymbioteSetting 'SYMBIOTE_FROM_SOURCE' '0') -eq '1'
+    $binDir = Get-SymbioteSetting 'SYMBIOTE_BIN_DIR' (Join-Path $env:LOCALAPPDATA 'Programs\Symbiote')
 
     Write-Host ''
     Write-Symbiote 'S Y M B I O T E  living in the host' 'lit'
     Write-Host ''
 
     if (-not $repo.StartsWith('https://')) { Stop-Symbiote "SYMBIOTE_REPO must be an https:// URL (got $repo)" }
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Stop-Symbiote 'git is required. Install it with: winget install --id Git.Git -e' }
-    $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
-    if (-not $nodeCmd) { Stop-Symbiote 'Node.js 20 or newer is required. Install it with: winget install --id OpenJS.NodeJS.LTS -e' }
-    $node = $nodeCmd.Source
-    & $node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)"
-    if ($LASTEXITCODE -ne 0) { Stop-Symbiote "Node.js 20 or newer is required (found $(& $node --version))" }
-    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Stop-Symbiote 'npm is required (it ships with Node.js).' }
+    if ($version -ne 'latest' -and $version -notmatch '^[A-Za-z0-9._-]+$') { Stop-Symbiote "SYMBIOTE_VERSION has unexpected characters: $version" }
 
-    New-Item -ItemType Directory -Force -Path $root, $binDir, $cmdDir | Out-Null
-
-    if (Test-Path (Join-Path $app '.git')) {
-        Write-Symbiote "updating $app"
-        $dirty = & git -C $app status --porcelain --untracked-files=no
-        if ($dirty) { Stop-Symbiote "$app has local changes. Move them away or set SYMBIOTE_HOME to another directory." }
-        Invoke-Native git @('-C', $app, 'fetch', '--quiet', '--depth', '1', 'origin', $ref)
-        Invoke-Native git @('-C', $app, 'checkout', '--quiet', '--detach', 'FETCH_HEAD')
-    } else {
-        Write-Symbiote "fetching Symbiote ($ref) into $app"
-        Invoke-Native git @('clone', '--quiet', '--depth', '1', '--branch', $ref, "$repo.git", $app)
-    }
-
-    Write-Symbiote 'installing console dependencies'
-    Push-Location $app
-    try { Invoke-Native npm @('ci', '--omit=dev', '--no-audit', '--no-fund', '--loglevel=error') } finally { Pop-Location }
-
-    $asset = 'symbiote-windows-x86_64.exe'
+    $asset = Get-Asset
+    New-Item -ItemType Directory -Force -Path $binDir | Out-Null
     $dest = Join-Path $binDir 'symbiote.exe'
     if ($version -eq 'latest') { $base = "$repo/releases/latest/download" } else { $base = "$repo/releases/download/$version" }
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("symbiote-" + [Guid]::NewGuid().ToString('N'))
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('symbiote-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $tmp | Out-Null
     try {
-        Write-Symbiote "looking for a prebuilt core ($asset)"
         $binFile = Join-Path $tmp $asset
-        if (Get-Download "$base/$asset" $binFile) {
-            $sumFile = "$binFile.sha256"
-            if (Get-Download "$base/$asset.sha256" $sumFile) {
-                $expected = ((Get-Content -Raw $sumFile).Trim() -split '\s+')[0].ToLowerInvariant()
-                if ($expected -notmatch '^[0-9a-f]{64}$') { Stop-Symbiote "The published checksum for $asset is malformed." }
-                $actual = (Get-FileHash -Algorithm SHA256 -Path $binFile).Hash.ToLowerInvariant()
-                if ($expected -ne $actual) { Stop-Symbiote "Checksum mismatch for $asset (expected $expected, got $actual). Nothing was installed." }
-                Write-Symbiote 'checksum verified'
-            } else {
-                Write-Symbiote 'no .sha256 is published for this release; the download was not checksum-verified' 'dim'
-            }
-            Move-Item -Force $binFile $dest
-        } else {
-            $cargo = Get-Command cargo -ErrorAction SilentlyContinue
-            $cargoPath = if ($cargo) { $cargo.Source } else { Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe' }
-            if (-not (Test-Path $cargoPath)) {
-                Stop-Symbiote "There is no prebuilt Symbiote core for Windows yet and Rust is not installed. Install Rust from https://rustup.rs, then run this installer again; it builds the core with: cargo build --release -p symbioted"
-            }
-            Write-Symbiote 'no prebuilt core; building it with cargo (a few minutes)'
-            Invoke-Native $cargoPath @('build', '--release', '--locked', '-p', 'symbioted', '--manifest-path', (Join-Path $app 'rust\Cargo.toml'))
-            Copy-Item -Force (Join-Path $app 'rust\target\release\symbiote.exe') $dest
+        $haveRelease = $false
+        if (-not $fromSource) {
+            Write-Symbiote "downloading $asset ($version)"
+            $haveRelease = Get-Download "$base/$asset" $binFile
         }
+        if ($haveRelease) {
+            $sumFile = "$binFile.sha256"
+            if (-not (Get-Download "$base/$asset.sha256" $sumFile)) {
+                Stop-Symbiote "The release has $asset but no $asset.sha256, so it cannot be verified. Nothing was installed. Set SYMBIOTE_FROM_SOURCE=1 to build it yourself."
+            }
+            $expected = ((Get-Content -Raw $sumFile).Trim() -split '\s+')[0].ToLowerInvariant()
+            if ($expected -notmatch '^[0-9a-f]{64}$') { Stop-Symbiote "The published checksum for $asset is malformed." }
+            $actual = (Get-FileHash -Algorithm SHA256 -Path $binFile).Hash.ToLowerInvariant()
+            if ($expected -ne $actual) { Stop-Symbiote "Checksum mismatch for $asset (expected $expected, got $actual). Nothing was installed." }
+            Write-Symbiote "checksum verified ($actual)"
+        } else {
+            if (-not $fromSource) { Write-Symbiote "no prebuilt $asset for $version; building from source instead" 'dim' }
+            Build-FromSource $repo $ref $tmp $binFile
+        }
+        $running = Get-Process -Name 'symbiote' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dest }
+        if ($running) { Stop-Symbiote "Symbiote is running from $dest. Run 'symbiote stop' first, then install again." }
+        Move-Item -Force $binFile $dest
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     }
 
-    $cli = Join-Path $app 'bin\symbiote.js'
-    $shim = Join-Path $cmdDir 'symbiote.cmd'
-    $lines = @('@echo off', "set `"SYMBIOTE_HOME=$root`"", "set `"SYMBIOTE_BIN=$dest`"", "`"$node`" `"$cli`" %*")
-    Set-Content -Path $shim -Value $lines -Encoding ASCII
+    $installed = & $dest version
+    if ($LASTEXITCODE -ne 0) { Stop-Symbiote "The installed binary does not run on this system: $dest" }
+    Write-Symbiote "installed $installed at $dest"
+
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     if (-not $userPath) { $userPath = '' }
-    if (($userPath -split ';') -notcontains $cmdDir) {
-        [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';') + ";$cmdDir").TrimStart(';')), 'User')
-        Write-Symbiote "added $cmdDir to your user PATH (open a new terminal to use the symbiote command)"
+    if (($userPath -split ';') -notcontains $binDir) {
+        [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';') + ";$binDir").TrimStart(';')), 'User')
+        Write-Symbiote "added $binDir to your user PATH (open a new terminal to use the symbiote command)"
     }
-    $env:Path = "$env:Path;$cmdDir"
+    if (($env:Path -split ';') -notcontains $binDir) { $env:Path = "$env:Path;$binDir" }
 
     if ((Get-SymbioteSetting 'SYMBIOTE_NO_SETUP' '0') -eq '1') {
         Write-Symbiote 'done. Run: symbiote setup'
         return
     }
-    $env:SYMBIOTE_HOME = $root
-    $env:SYMBIOTE_BIN = $dest
-    $setupArgs = @($cli, 'setup')
-    if ((Get-SymbioteSetting 'SYMBIOTE_WINDOW' '0') -eq '1') { $setupArgs += '--window' }
+    if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected) {
+        Write-Symbiote 'installed. No interactive console is attached, so run the wizard yourself: symbiote setup'
+        return
+    }
     Write-Symbiote 'starting the setup wizard'
-    & $node @setupArgs
+    & $dest setup
 }
 
 Install-Symbiote

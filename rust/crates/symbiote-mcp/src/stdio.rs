@@ -176,16 +176,23 @@ async fn dispatch(server: &McpServer, name: &str, args: &Value) -> Result<Value,
         )
         .unwrap_or(json!({})),
         "list_findings" => serde_json::to_value(actions::list_findings(&server.store, &caller).await?).unwrap_or(json!({})),
-        "start_investigation" => serde_json::to_value(
-            actions::start_investigation(
-                &server.store,
-                &server.http,
-                &caller,
-                arg_str(args, "event_id"),
-            )
-            .await?,
-        )
-        .unwrap_or(json!({})),
+        "start_investigation" => {
+            let token = args
+                .get("token")
+                .and_then(|item| item.as_str())
+                .map(str::trim)
+                .filter(|token| !token.is_empty())
+                .map(str::to_string)
+                .or_else(|| server.default_token.clone())
+                .unwrap_or_default();
+            match crate::core_link::investigate(&server.config, &token, arg_str(args, "event_id")).await {
+                Some(result) => result?,
+                None => serde_json::to_value(
+                    actions::start_investigation(&server.store, &server.http, &caller, arg_str(args, "event_id")).await?,
+                )
+                .unwrap_or(json!({})),
+            }
+        }
         "grant_capability" => {
             let caps = args.get("capabilities").and_then(|item| {
                 serde_json::from_value::<Vec<Capability>>(item.clone()).ok()
@@ -327,6 +334,59 @@ async fn dispatch(server: &McpServer, name: &str, args: &Value) -> Result<Value,
             };
             serde_json::to_value(server.store.set_ip_policy(&policy).await?).unwrap_or(json!({}))
         }
+        "generate_report" => {
+            let token = args
+                .get("token")
+                .and_then(|item| item.as_str())
+                .map(str::trim)
+                .filter(|token| !token.is_empty())
+                .map(str::to_string)
+                .or_else(|| server.default_token.clone())
+                .unwrap_or_default();
+            crate::reports::generate_report(&server.config, &token, args).await?
+        }
+        "list_reports" => crate::reports::list_reports(&server.store, &caller, &server.config, args).await?,
+        "list_destinations" => crate::notify::list_destinations(&server.store, &caller).await?,
+        "test_destination" => {
+            let token = args
+                .get("token")
+                .and_then(|item| item.as_str())
+                .map(str::trim)
+                .filter(|token| !token.is_empty())
+                .map(str::to_string)
+                .or_else(|| server.default_token.clone())
+                .unwrap_or_default();
+            crate::notify::test_destination(&server.store, &caller, &server.config, &token, args).await?
+        }
+        "list_sigma_rules" => crate::detections::list_sigma_rules(&server.store, &caller, arg_str(args, "query"), args.get("enabled_only").and_then(Value::as_bool).unwrap_or(false)).await?,
+        "test_sigma_rule" => crate::detections::test_sigma_rule(&server.store, &caller, arg_str(args, "yaml"), arg_str(args, "id"), args.get("hours").and_then(Value::as_i64).unwrap_or(24)).await?,
+        "lookup_ioc" => crate::detections::lookup_ioc(&server.store, &caller, arg_str(args, "value")).await?,
+        "add_ioc" => crate::detections::add_ioc(
+            &server.store,
+            &caller,
+            &crate::detections::ManualIoc {
+                value: arg_str(args, "value"),
+                kind: arg_str(args, "kind"),
+                confidence: args.get("confidence").and_then(Value::as_i64).unwrap_or(80),
+                tags: arg_str(args, "tags"),
+                description: Some(arg_str(args, "description")).filter(|s| !s.is_empty()),
+                expires_days: args.get("expires_days").and_then(Value::as_i64),
+            },
+        )
+        .await?,
+        "list_playbooks" => crate::playbooks::list_playbooks(&server.store, &caller).await?,
+        "list_playbook_runs" => crate::playbooks::list_playbook_runs(&server.store, &caller, args).await?,
+        "run_playbook" => {
+            let token = args
+                .get("token")
+                .and_then(|item| item.as_str())
+                .map(str::trim)
+                .filter(|token| !token.is_empty())
+                .map(str::to_string)
+                .or_else(|| server.default_token.clone())
+                .unwrap_or_default();
+            crate::playbooks::run_playbook(&server.config, &caller, &token, args).await?
+        }
         _ => return Err(ActionError::NotFound(format!("unknown tool {name}"))),
     };
     Ok(value)
@@ -391,7 +451,18 @@ fn tool_list() -> Value {
         tool("lookup_ip", "Geolocate an IP and classify it: datacenter/cloud provider, Tor exit, Spamhaus DROP, residential or private.", r#"{"type":"object","properties":{"token":{"type":"string"},"ip":{"type":"string"}},"required":["ip"]}"#),
         tool("ip_intel_status", "Show which IP intelligence databases and lists are loaded and how fresh they are.", r#"{"type":"object","properties":{"token":{"type":"string"}}}"#),
         tool("get_ip_policy", "Read the origin policy (block datacenter / Tor / Spamhaus) for a service, or '*' for the default.", r#"{"type":"object","properties":{"token":{"type":"string"},"service":{"type":"string"}}}"#),
-        tool("set_ip_policy", "Change the origin policy for a service ('*' = default). Omitted fields keep their value. Needs attach_service.", r#"{"type":"object","properties":{"token":{"type":"string"},"service":{"type":"string"},"block_datacenter":{"type":"boolean"},"block_tor":{"type":"boolean"},"block_listed":{"type":"boolean"},"allow":{"type":"array","items":{"type":"string"}}}}"#)
+        tool("list_destinations", "List alert and SIEM destinations (Slack, Teams, PagerDuty, email, Splunk, Elastic, syslog, Sentinel ...) with their streams, filters, last delivery and dead-letter count. Needs manage_users.", r#"{"type":"object","properties":{"token":{"type":"string"}}}"#),
+        tool("test_destination", "Send a test alert to a destination through the running daemon and report whether it was delivered. PagerDuty and Opsgenie tests trigger and then resolve. Needs manage_users.", r#"{"type":"object","properties":{"token":{"type":"string"},"id":{"type":"string","description":"Destination id or name from list_destinations"},"severity":{"type":"string","enum":["info","low","medium","high","critical"]}},"required":["id"]}"#),
+        tool("set_ip_policy", "Change the origin policy for a service ('*' = default). Omitted fields keep their value. Needs attach_service.", r#"{"type":"object","properties":{"token":{"type":"string"},"service":{"type":"string"},"block_datacenter":{"type":"boolean"},"block_tor":{"type":"boolean"},"block_listed":{"type":"boolean"},"allow":{"type":"array","items":{"type":"string"}}}}"#),
+        tool("generate_report", "Build a report now from live data and return its headline, key figures and download links (HTML, PDF, CSV). kind: executive (posture, threat trend, top attacks, blocked vs allowed, incidents, MTTD/MTTR, deception catches, AI usage), soc_ops (alerts by rule and severity, analyst activity, SLA breaches), mitre (ATT&CK techniques observed vs detections available), compliance (audit trail export and user access review). Optionally deliver it to notification destinations. Needs a write capability and the daemon running.", r#"{"type":"object","properties":{"token":{"type":"string"},"kind":{"type":"string","enum":["executive","soc_ops","mitre","compliance"]},"days":{"type":"integer","description":"Period length ending now, 1-366 (default 7)"},"from":{"type":"string","description":"Start date YYYY-MM-DD or RFC 3339"},"to":{"type":"string","description":"End date YYYY-MM-DD or RFC 3339"},"timezone":{"type":"string","description":"IANA timezone for times in the report"},"formats":{"type":"array","items":{"type":"string","enum":["html","pdf","csv"]}},"destinations":{"type":"array","items":{"type":"string"},"description":"Notification destination ids to send the report to"}},"required":["kind"]}"#),
+        tool("list_sigma_rules", "List Sigma detection rules (built-in, SigmaHQ imports and custom) with level, logsource, action (alert, block or log), enabled state and hit counts. Needs read_monitor.", r#"{"type":"object","properties":{"token":{"type":"string"},"query":{"type":"string","description":"Filter by title, id or tag such as attack.t1190"},"enabled_only":{"type":"boolean"}}}"#),
+        tool("test_sigma_rule", "Validate a Sigma rule (YAML) or a stored rule by id and replay it against recent proxied requests and Symbiote alerts: reports how many events it would have matched, with samples. Needs read_monitor.", r#"{"type":"object","properties":{"token":{"type":"string"},"yaml":{"type":"string"},"id":{"type":"string"},"hours":{"type":"integer","description":"Look-back window in hours (default 24)"}}}"#),
+        tool("lookup_ioc", "Check an IP, CIDR, domain, URL, file hash or email against the threat intel indicator store (abuse.ch, OTX, MISP, TAXII, custom lists and manual entries). Returns each match with feed, source, confidence and expiry. Needs read_monitor.", r#"{"type":"object","properties":{"token":{"type":"string"},"value":{"type":"string"}},"required":["value"]}"#),
+        tool("add_ioc", "Add a manual indicator of compromise. The proxy acts on it (manual feed action, block by default) within seconds. kind is auto-detected when omitted. Needs attach_service.", r#"{"type":"object","properties":{"token":{"type":"string"},"value":{"type":"string"},"kind":{"type":"string","enum":["ip","cidr","domain","url","sha256","sha1","md5","ja3","email"]},"confidence":{"type":"integer"},"tags":{"type":"string"},"description":{"type":"string"},"expires_days":{"type":"integer"}},"required":["value"]}"#),
+        tool("list_reports", "List generated reports (newest first) with headline, key figures and download links, plus the report schedules. Needs read_monitor.", r#"{"type":"object","properties":{"token":{"type":"string"},"kind":{"type":"string","enum":["executive","soc_ops","mitre","compliance"]},"limit":{"type":"integer"}}}"#),
+        tool("list_playbooks", "List response playbooks (no-code SOAR): name, trigger, number of steps, on/off, version, last run, plus how many runs wait for human approval. Needs read_monitor.", r#"{"type":"object","properties":{"token":{"type":"string"}}}"#),
+        tool("list_playbook_runs", "List recent playbook runs with status (succeeded, failed, waiting_approval, waiting, rejected, cancelled) and a one-line summary per step. Filter by playbook, status, or the alert/incident it ran on. Needs read_monitor.", r#"{"type":"object","properties":{"token":{"type":"string"},"playbook_id":{"type":"string"},"status":{"type":"string"},"alert_id":{"type":"string"},"incident_id":{"type":"string"},"include_steps":{"type":"boolean","description":"Include each step's output"},"limit":{"type":"integer"}}}"#),
+        tool("run_playbook", "Run a playbook now through the running daemon, on an alert or incident. With dry_run=true it only reports what each step would do (nothing is blocked, sent or changed). Real runs need a write capability.", r#"{"type":"object","properties":{"token":{"type":"string"},"id":{"type":"string","description":"Playbook id from list_playbooks"},"alert_id":{"type":"string"},"incident_id":{"type":"string"},"dry_run":{"type":"boolean"}},"required":["id"]}"#)
     ])
 }
 

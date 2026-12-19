@@ -6,29 +6,29 @@ features are all welcome.
 ## Getting started
 
 1. Fork the repository and create a branch from `main`.
-2. Install the toolchains: Rust (stable) and Node.js 20 or newer.
-3. Install dependencies and run the test suites:
+2. Install a stable Rust toolchain.
+3. Build and run the test suite:
 
    ```bash
-   npm ci
-   npm test
+   cargo build --manifest-path rust/Cargo.toml -p symbioted
+   cargo test --manifest-path rust/Cargo.toml --workspace
    ```
 
-See the [README](README.md#quick-start) for running the core and the web
-console locally.
+See the [README](README.md#development) for running Symbiote from the working
+tree with `SYMBIOTE_WEB_DIR=public`.
 
 ## Making changes
 
 - Put security decisions (inspection, blocking, scanning, permissions) in the
-  Rust core under `rust/`. The web console should read and display them, not
-  re-implement them.
+  Rust code under `rust/`. The dashboard in `public/` should read and display
+  them, not re-implement them.
 - Every operator action should be available in the console, the HTTP API, and
   MCP, behind the same capability check.
-- Add or update tests for behaviour you change. `cargo test` and
-  `node --test` must pass.
+- Add or update tests for behaviour you change. `cargo test --workspace` must
+  pass and `cargo build` must not add warnings.
 - Keep `/api/v1/events` backwards compatible: add fields, but do not rename or
   remove existing ones.
-- Run `cargo fmt` and `cargo clippy` on Rust changes.
+- Run `cargo clippy` on Rust changes.
 
 ## Pull requests
 

@@ -1,63 +1,41 @@
-# Dependencies
-node_modules/
-.npmrc
-*.tgz
-# Local config (may hold credentials); the loaders themselves are tracked
-config/*
-!config/platformDb.js
-!config/security.js
-!config/database.js
-# Environment variables
-.env
-.env.local
-.env.production
-.env.development
-
-# Logs
-logs/
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Editor directories
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
 # Build output
-dist/
-build/
 /rust/target/
-ghost-trace-linux
-ghost-trace-win.exe
-behavioural-dna-soc*
-ghost-trace-*
+/dist/
 
-# Database
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+/symbiote.toml
+/rust/symbiote.toml
+/config/
+
+# Runtime data (SQLite, keys, the one-time access key, IP intelligence)
+/data/*
+!/data/.gitkeep
+/rust/data/
 *.db
 *.db-wal
 *.db-shm
 *.sqlite
 *.sqlite3
-data/.master-key
-data/datasources.json
-data/platform-db.json
-data/.jwt-secret
+.master-key
+.jwt-secret
+.access-key.json
+**/intel/*.mmdb
+**/intel/lists/
 
-# Temporary files
+# Logs and temporary files
+logs/
+*.log
 tmp/
 temp/
 
-
-
-# Symbiote core data (SQLite, keys, downloaded IP intelligence)
-/rust/data/
-**/intel/*.mmdb
-**/intel/lists/
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

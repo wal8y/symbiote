@@ -38,6 +38,12 @@ pub enum AuthzError {
 pub fn preset(name: &str) -> Option<Vec<Capability>> {
     match name {
         "admin" => Some(ALL_CAPS.to_vec()),
+        "analyst" => Some(vec![
+            Capability::ReadMonitor,
+            Capability::Scan,
+            Capability::Investigate,
+            Capability::UseMcp,
+        ]),
         "operator" => Some(vec![
             Capability::ReadMonitor,
             Capability::Scan,

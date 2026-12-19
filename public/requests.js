@@ -171,11 +171,7 @@
       renderList();
       if (!append && !state.selected && state.items.length) select(state.items[0].id);
     } catch (err) {
-      if (err.code === 'not_configured' || err.code === 'unreachable') {
-        banner(`<b>Symbiote core not connected.</b> ${esc(err.message)}. Start the core and set <code>SYMBIOTE_CORE_TOKEN</code> to inspect proxied requests.`);
-      } else {
-        banner(esc(err.message));
-      }
+      banner(esc(err.message));
     } finally {
       state.loading = false;
     }

@@ -58,6 +58,23 @@
       display: none;
       text-align: center;
     }
+    .sso-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+    .sso-btn {
+      width: 100%; height: 42px; display: flex; align-items: center; justify-content: center; gap: 10px;
+      background: transparent; color: var(--text); border: 1px solid var(--border); cursor: pointer;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none;
+    }
+    .sso-btn:hover, .sso-btn:focus-visible { border-color: var(--accent, #a855f7); color: var(--accent, #a855f7); }
+    .sso-divider { display: flex; align-items: center; gap: 10px; margin: 4px 0 18px; color: var(--text-muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+    .sso-divider::before, .sso-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .login-link { background: none; border: 0; color: var(--text-muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; width: 100%; margin-top: 14px; }
+    .login-link:hover { color: var(--text); }
+    .mfa-box { display: none; margin-bottom: 18px; }
+    .mfa-qr { display: flex; justify-content: center; margin: 10px 0; }
+    .mfa-qr svg { width: 180px; height: 180px; background: #fff; padding: 6px; }
+    .mfa-secret { font-family: var(--mono, monospace); font-size: 11px; word-break: break-all; text-align: center; color: var(--text-muted); margin-bottom: 10px; }
+    .mfa-note { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; line-height: 1.5; }
+    .recovery-list { font-family: var(--mono, monospace); font-size: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0; }
     .theme-switch-login {
       position: fixed;
       top: 16px;
@@ -85,8 +102,16 @@
         <h1>Sign In</h1>
         <p>Security operations</p>
       </div>
-      <div id="errorBox" class="error-msg"></div>
+      <div id="errorBox" class="error-msg" role="alert"></div>
+      <div id="ssoList" class="sso-list" hidden></div>
+      <div id="ssoDivider" class="sso-divider" hidden>or</div>
+      <div id="recoveryBox" hidden>
+        <p class="mfa-note">Two-factor authentication is on. Save these recovery codes somewhere safe. Each works once if you lose your authenticator.</p>
+        <div id="recoveryList" class="recovery-list"></div>
+        <button type="button" class="btn-primary" id="recoveryDone" style="width:100%;justify-content:center;height:42px">Continue</button>
+      </div>
       <form id="loginForm">
+        <div id="credFields">
         <div class="form-group" style="margin-bottom:16px">
           <label>Email</label>
           <input type="email" id="email" required placeholder="you@company.local" autofocus>
@@ -95,10 +120,22 @@
           <label>Password</label>
           <input type="password" id="password" required placeholder="••••••••">
         </div>
+        </div>
+        <div id="mfaBox" class="mfa-box">
+          <p class="mfa-note" id="mfaNote">Enter the 6-digit code from your authenticator app.</p>
+          <div id="mfaQr" class="mfa-qr" hidden></div>
+          <div id="mfaSecret" class="mfa-secret" hidden></div>
+          <div class="form-group" style="margin-bottom:8px">
+            <label id="mfaLabel">Authentication code</label>
+            <input type="text" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="20" placeholder="123456">
+          </div>
+          <button type="button" class="login-link" id="useRecovery" style="margin-top:0">Use a recovery code</button>
+        </div>
         <button type="submit" class="btn-primary" style="width:100%;justify-content:center;height:42px">
           Sign In <i class="fas fa-arrow-right" style="font-size:11px"></i>
         </button>
       </form>
+      <button type="button" class="login-link" id="breakGlass" hidden>Administrator sign-in with password</button>
     </div>
   </div>
 
@@ -135,32 +172,133 @@
       } catch (_) {  }
     })();
 
-    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    const errorBox = document.getElementById('errorBox');
+    const form = document.getElementById('loginForm');
+    const mfaBox = document.getElementById('mfaBox');
+    const otp = document.getElementById('otp');
+    let recoveryMode = false;
+    let mfaShown = false;
+
+    function showError(text) {
+      errorBox.textContent = text;
+      errorBox.style.display = text ? 'block' : 'none';
+    }
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('sso_error')) showError(params.get('sso_error'));
+
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/sso/providers');
+        const data = await res.json();
+        const providers = (data.providers || []);
+        if (!providers.length) return;
+        const list = document.getElementById('ssoList');
+        providers.forEach((p) => {
+          const a = document.createElement('a');
+          a.className = 'sso-btn';
+          a.href = '/api/auth/sso/' + encodeURIComponent(p.id) + '/start';
+          const icon = document.createElement('i');
+          icon.className = 'fas fa-right-to-bracket';
+          const label = document.createElement('span');
+          label.textContent = 'Sign in with ' + p.name;
+          a.append(icon, label);
+          list.appendChild(a);
+        });
+        list.hidden = false;
+        if (data.ssoOnly) {
+          form.hidden = true;
+          const toggle = document.getElementById('breakGlass');
+          toggle.hidden = false;
+          toggle.onclick = () => {
+            form.hidden = !form.hidden;
+            document.getElementById('ssoDivider').hidden = form.hidden;
+            toggle.textContent = form.hidden ? 'Administrator sign-in with password' : 'Hide password sign-in';
+          };
+        } else {
+          document.getElementById('ssoDivider').hidden = false;
+        }
+      } catch (_) {}
+    })();
+
+    document.getElementById('useRecovery').addEventListener('click', () => {
+      recoveryMode = !recoveryMode;
+      document.getElementById('mfaLabel').textContent = recoveryMode ? 'Recovery code' : 'Authentication code';
+      otp.placeholder = recoveryMode ? 'XXXX-XXXX-XXXX' : '123456';
+      otp.inputMode = recoveryMode ? 'text' : 'numeric';
+      document.getElementById('useRecovery').textContent = recoveryMode ? 'Use authenticator code' : 'Use a recovery code';
+      otp.value = '';
+      otp.focus();
+    });
+
+    function showMfa(data) {
+      mfaShown = true;
+      mfaBox.style.display = 'block';
+      document.getElementById('credFields').style.display = 'none';
+      const enroll = data.mfaEnroll;
+      const qr = document.getElementById('mfaQr');
+      const secret = document.getElementById('mfaSecret');
+      if (enroll) {
+        document.getElementById('mfaNote').textContent = data.error || 'Scan the QR code with your authenticator app, then enter the code.';
+        qr.innerHTML = enroll.qrSvg || '';
+        qr.hidden = !enroll.qrSvg;
+        secret.textContent = 'Key: ' + (enroll.secret || '');
+        secret.hidden = false;
+        document.getElementById('useRecovery').hidden = true;
+        if (data.code === 'mfa_enroll' && otp.value) showError('That code is not valid. Try the next one.');
+      } else {
+        document.getElementById('mfaNote').textContent = 'Enter the 6-digit code from your authenticator app.';
+        qr.hidden = true;
+        secret.hidden = true;
+        if (data.code === 'mfa_invalid') showError(data.error);
+      }
+      otp.value = '';
+      otp.focus();
+    }
+
+    function showRecovery(codes) {
+      form.hidden = true;
+      document.getElementById('ssoList').hidden = true;
+      document.getElementById('ssoDivider').hidden = true;
+      const list = document.getElementById('recoveryList');
+      list.replaceChildren(...codes.map((c) => { const d = document.createElement('div'); d.textContent = c; return d; }));
+      document.getElementById('recoveryBox').hidden = false;
+      document.getElementById('recoveryDone').onclick = () => { window.location.href = '/'; };
+    }
+
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const errorBox = document.getElementById('errorBox');
-      errorBox.style.display = 'none';
+      showError('');
+      const body = {
+        email: document.getElementById('email').value,
+        password: document.getElementById('password').value,
+      };
+      if (mfaShown && otp.value.trim()) {
+        if (recoveryMode) body.recoveryCode = otp.value.trim();
+        else body.otp = otp.value.trim();
+      }
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: document.getElementById('email').value,
-            password: document.getElementById('password').value,
-          }),
+          body: JSON.stringify(body),
         });
         const data = await res.json();
         if (data.needsSetup) {
           window.location.href = '/setup.html';
           return;
         }
-        if (data.success) window.location.href = '/';
-        else {
-          errorBox.textContent = data.error || 'Login failed';
-          errorBox.style.display = 'block';
+        if (data.success) {
+          const codes = data.mfa && data.mfa.recoveryCodes;
+          if (codes && codes.length) showRecovery(codes);
+          else window.location.href = '/';
+        } else if (data.mfaRequired || data.mfaEnroll) {
+          showMfa(data);
+        } else {
+          showError(data.error || 'Login failed');
         }
       } catch {
-        errorBox.textContent = 'Connection error';
-        errorBox.style.display = 'block';
+        showError('Connection error');
       }
     });
   </script>

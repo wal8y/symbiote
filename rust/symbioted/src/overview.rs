@@ -52,7 +52,11 @@ fn dense(buckets: &[(String, i64, i64, i64)], start: DateTime<Utc>, step: Durati
 async fn overview(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<OverviewQuery>) -> Result<Json<Value>, AppError> {
     let user = caller(&state, &headers).await?;
     require(&user, Capability::ReadMonitor)?;
-    let minutes = q.minutes.unwrap_or(60).clamp(5, 1440);
+    build(&state, &user, q.minutes.unwrap_or(60)).await.map(Json)
+}
+
+pub(crate) async fn build(state: &AppState, user: &symbiote_store::User, minutes: i64) -> Result<Value, AppError> {
+    let minutes = minutes.clamp(5, 1440);
     let now = Utc::now();
     let (step, width, count) = if minutes <= 180 {
         (Duration::minutes(1), 16usize, minutes)
@@ -174,7 +178,7 @@ async fn overview(State(state): State<AppState>, headers: HeaderMap, Query(q): Q
     }
 
     let honeypot = state.shield.honeypot();
-    let sessions = list_arcade_sessions(store, &user, Some(state.arcade.visitors()), 500).await.unwrap_or_default();
+    let sessions = list_arcade_sessions(store, user, Some(state.arcade.visitors()), 500).await.unwrap_or_default();
     let arcade_wasted: u64 = sessions.iter().map(|s| s.time_wasted_secs).sum();
     let arcade_moves: u64 = sessions.iter().map(|s| s.moves).sum();
     let arcade_claims: u64 = sessions.iter().map(|s| s.claims).sum();
@@ -197,7 +201,7 @@ async fn overview(State(state): State<AppState>, headers: HeaderMap, Query(q): Q
 
     let pick = |list: &[(String, i64)], name: &str| list.iter().filter(|(r, _)| r == name).map(|(_, n)| *n).sum::<i64>();
 
-    Ok(Json(json!({
+    Ok(json!({
         "generated_at": stamp(now),
         "minutes": minutes,
         "step_seconds": step.num_seconds(),
@@ -242,5 +246,5 @@ async fn overview(State(state): State<AppState>, headers: HeaderMap, Query(q): Q
             "threats_day": db_threats_day,
             "open_findings": db_findings.len(),
         },
-    })))
+    }))
 }

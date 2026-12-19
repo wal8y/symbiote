@@ -233,7 +233,7 @@ pub async fn grant_capability(
         list
     } else if let Some(name) = preset {
         symbiote_store::preset(name)
-            .ok_or_else(|| ActionError::BadRequest("preset must be admin, operator, or viewer".into()))?
+            .ok_or_else(|| ActionError::BadRequest("preset must be admin, analyst, operator, or viewer".into()))?
     } else {
         return Err(ActionError::BadRequest("preset or capabilities required".into()));
     };
@@ -359,20 +359,13 @@ pub async fn reject_proposal(store: &Store, caller: &User, id: &str) -> Result<P
     Ok(store.set_proposal(id, "rejected", None).await?)
 }
 
-pub async fn start_investigation(
+pub async fn investigation_input(
     store: &Store,
-    http: &reqwest::Client,
     caller: &User,
     event_id: &str,
-) -> Result<InvestigationOut, ActionError> {
+) -> Result<(&'static str, String), ActionError> {
     require(caller, Capability::Investigate)?;
     let event = store.get_event(event_id).await?;
-    let ai = store
-        .get_ai()
-        .await?
-        .ok_or_else(|| ActionError::BadRequest("no AI provider configured".into()))?;
-    let resolved = symbiote_ai::resolve(&ai.provider, &ai.model, &ai.base_url, &ai.api_key)
-        .map_err(|err| ActionError::BadRequest(err.to_string()))?;
     let redacted = json!({
         "id": event.id,
         "service": event.service,
@@ -388,13 +381,20 @@ pub async fn start_investigation(
         "mark": event.mark,
         "occurred_at": event.occurred_at,
     });
-    let (system, user_prompt) = investigation_prompt(&redacted);
-    let reply = symbiote_ai::complete(http, &resolved, system, &user_prompt)
-        .await
-        .map_err(|err| ActionError::Failed(err.to_string()))?;
+    Ok(investigation_prompt(&redacted))
+}
+
+pub async fn save_investigation(
+    store: &Store,
+    caller: &User,
+    event_id: &str,
+    reply: &str,
+    provider: &str,
+    model: &str,
+) -> Result<InvestigationOut, ActionError> {
     let summary: String = reply.chars().take(180).collect();
     let row = store
-        .record_investigation(event_id, &summary, &reply, &resolved.provider, &resolved.model, &caller.email)
+        .record_investigation(event_id, &summary, reply, provider, model, &caller.email)
         .await?;
     Ok(InvestigationOut {
         id: row.id,
@@ -403,6 +403,25 @@ pub async fn start_investigation(
         provider: row.provider,
         model: row.model,
     })
+}
+
+pub async fn start_investigation(
+    store: &Store,
+    http: &reqwest::Client,
+    caller: &User,
+    event_id: &str,
+) -> Result<InvestigationOut, ActionError> {
+    let (system, user_prompt) = investigation_input(store, caller, event_id).await?;
+    let ai = store
+        .get_ai()
+        .await?
+        .ok_or_else(|| ActionError::BadRequest("no AI provider configured".into()))?;
+    let resolved = symbiote_ai::resolve(&ai.provider, &ai.model, &ai.base_url, &ai.api_key)
+        .map_err(|err| ActionError::BadRequest(err.to_string()))?;
+    let reply = symbiote_ai::complete(http, &resolved, system, &user_prompt)
+        .await
+        .map_err(|err| ActionError::Failed(err.to_string()))?;
+    save_investigation(store, caller, event_id, &reply, &resolved.provider, &resolved.model).await
 }
 
 async fn resolve_repo(

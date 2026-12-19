@@ -4,9 +4,10 @@ set -eu
 SYMBIOTE_REPO="${SYMBIOTE_REPO:-https://github.com/wal8y/symbiote}"
 SYMBIOTE_REF="${SYMBIOTE_REF:-main}"
 SYMBIOTE_VERSION="${SYMBIOTE_VERSION:-latest}"
-SYMBIOTE_HOME="${SYMBIOTE_HOME:-$HOME/.symbiote}"
-SYMBIOTE_BIN_DIR="${SYMBIOTE_BIN_DIR:-$HOME/.local/bin}"
-APP="$SYMBIOTE_HOME/app"
+SYMBIOTE_BIN_DIR="${SYMBIOTE_BIN_DIR:-}"
+FROM_SOURCE="${SYMBIOTE_FROM_SOURCE:-0}"
+NO_SETUP="${SYMBIOTE_NO_SETUP:-0}"
+ASSUME_YES=0
 TMP_DIR=""
 
 esc() { printf '\033[%sm' "$1"; }
@@ -26,12 +27,59 @@ note() { printf '         %s%s%s\n' "$C_DIM" "$*" "$C_OFF"; }
 die() { printf '%ssymbiote: %s%s\n' "$C_ERR" "$*" "$C_OFF" >&2; exit 1; }
 has() { command -v "$1" >/dev/null 2>&1; }
 
+usage() {
+  cat <<'EOF'
+Install Symbiote, a single self-contained binary, then start `symbiote setup`.
+
+  sh install.sh [--from-source] [--bin-dir DIR] [--system] [--version vX.Y.Z] [--no-setup] [--yes]
+
+  --from-source   build with cargo from a git clone instead of downloading a release
+  --bin-dir DIR   install the binary into DIR
+  --system        install into /usr/local/bin (asks before using sudo)
+  --version TAG   a release tag such as v2.0.0 (default: latest)
+  --no-setup      install only; run `symbiote setup` yourself later
+  --yes           do not ask; use ~/.local/bin unless --bin-dir or --system is given
+
+Environment: SYMBIOTE_REPO, SYMBIOTE_REF (for --from-source), SYMBIOTE_VERSION,
+SYMBIOTE_BIN_DIR, SYMBIOTE_NO_SETUP=1, SYMBIOTE_FROM_SOURCE=1.
+EOF
+}
+
 cleanup() {
   if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
 }
 
 banner() {
   printf '\n%s  S Y M B I O T E%s\n%s  living in the host%s\n\n' "$C_LIT" "$C_OFF" "$C_DIM" "$C_OFF"
+}
+
+parse_args() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --from-source) FROM_SOURCE=1 ;;
+      --bin-dir) [ $# -ge 2 ] || die "--bin-dir needs a directory"; SYMBIOTE_BIN_DIR="$2"; shift ;;
+      --bin-dir=*) SYMBIOTE_BIN_DIR="${1#--bin-dir=}" ;;
+      --system) SYMBIOTE_BIN_DIR=/usr/local/bin ;;
+      --version) [ $# -ge 2 ] || die "--version needs a tag"; SYMBIOTE_VERSION="$2"; shift ;;
+      --version=*) SYMBIOTE_VERSION="${1#--version=}" ;;
+      --no-setup) NO_SETUP=1 ;;
+      --yes|-y) ASSUME_YES=1 ;;
+      -h|--help) usage; exit 0 ;;
+      *) die "unknown option $1 (see --help)" ;;
+    esac
+    shift
+  done
+}
+
+can_ask() {
+  [ "$ASSUME_YES" = 0 ] && [ -t 1 ] && (exec </dev/tty) 2>/dev/null
+}
+
+ask() {
+  printf '%s?%s %s ' "$C_LIT" "$C_OFF" "$1" >/dev/tty
+  answer=""
+  read -r answer </dev/tty || answer=""
+  printf '%s' "$answer"
 }
 
 require_https() {
@@ -41,9 +89,10 @@ require_https() {
   esac
 }
 
-safe_path() {
+valid_version() {
   case "$1" in
-    *"'"*|*'"'*|*\\*|*'$'*|*'`'*) die "Paths with quotes, backslashes or \$ are not supported: $1" ;;
+    latest) return 0 ;;
+    *[!A-Za-z0-9._-]*|'') die "SYMBIOTE_VERSION has unexpected characters: $1" ;;
   esac
 }
 
@@ -67,19 +116,6 @@ sha256_of() {
   fi
 }
 
-check_prereqs() {
-  has git || die "git is required. Install it with your package manager and run this again."
-  has node || die "Node.js 20 or newer is required: https://nodejs.org/en/download"
-  has npm || die "npm is required (it ships with Node.js)."
-  node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' \
-    || die "Node.js 20 or newer is required (found $(node --version))."
-  NODE_BIN="$(command -v node)"
-  require_https "$SYMBIOTE_REPO" SYMBIOTE_REPO
-  safe_path "$SYMBIOTE_HOME"
-  safe_path "$SYMBIOTE_BIN_DIR"
-  safe_path "$NODE_BIN"
-}
-
 detect_target() {
   os="$(uname -s)"
   arch="$(uname -m)"
@@ -97,24 +133,20 @@ detect_target() {
     arch=aarch64
   fi
   ASSET="symbiote-$os-$arch"
+  say "system $os $arch"
 }
 
-fetch_source() {
-  mkdir -p "$SYMBIOTE_HOME"
-  chmod 700 "$SYMBIOTE_HOME"
-  if [ -d "$APP/.git" ]; then
-    say "updating $APP"
-    if [ -n "$(git -C "$APP" status --porcelain --untracked-files=no)" ]; then
-      die "$APP has local changes. Move them away or set SYMBIOTE_HOME to another directory."
-    fi
-    git -C "$APP" fetch --quiet --depth 1 origin "$SYMBIOTE_REF"
-    git -C "$APP" checkout --quiet --detach FETCH_HEAD
-  else
-    say "fetching Symbiote ($SYMBIOTE_REF) into $APP"
-    git clone --quiet --depth 1 --branch "$SYMBIOTE_REF" "$SYMBIOTE_REPO.git" "$APP"
+choose_bin_dir() {
+  if [ -n "$SYMBIOTE_BIN_DIR" ]; then return 0; fi
+  if [ "$(id -u)" = 0 ]; then SYMBIOTE_BIN_DIR=/usr/local/bin; return 0; fi
+  SYMBIOTE_BIN_DIR="$HOME/.local/bin"
+  if can_ask; then
+    printf '\n  1) %s  (just you, no sudo)\n  2) /usr/local/bin  (every user, needs sudo)\n\n' "$HOME/.local/bin" >/dev/tty
+    case "$(ask 'Where should the symbiote command go? [1]')" in
+      2) SYMBIOTE_BIN_DIR=/usr/local/bin ;;
+      *) ;;
+    esac
   fi
-  say "installing console dependencies"
-  (cd "$APP" && npm ci --omit=dev --no-audit --no-fund --loglevel=error)
 }
 
 release_base() {
@@ -125,85 +157,96 @@ release_base() {
   fi
 }
 
+fetch_release() {
+  base="$(release_base)"
+  say "downloading $ASSET ($SYMBIOTE_VERSION)"
+  download "$base/$ASSET" "$TMP_DIR/symbiote" 2>/dev/null || return 1
+  download "$base/$ASSET.sha256" "$TMP_DIR/symbiote.sha256" 2>/dev/null \
+    || die "The release has $ASSET but no $ASSET.sha256, so it cannot be verified. Nothing was installed. Use --from-source to build it yourself."
+  expected="$(cut -d ' ' -f 1 < "$TMP_DIR/symbiote.sha256" | tr -d '\r\n' | tr 'A-F' 'a-f')"
+  printf '%s' "$expected" | grep -Eq '^[0-9a-f]{64}$' || die "The published checksum for $ASSET is malformed. Nothing was installed."
+  actual="$(sha256_of "$TMP_DIR/symbiote")"
+  [ "$expected" = "$actual" ] || die "Checksum mismatch for $ASSET (expected $expected, got $actual). Nothing was installed."
+  say "checksum verified ($actual)"
+  chmod 755 "$TMP_DIR/symbiote"
+  return 0
+}
+
 cargo_bin() {
   if has cargo; then command -v cargo; elif [ -x "$HOME/.cargo/bin/cargo" ]; then printf '%s' "$HOME/.cargo/bin/cargo"; fi
 }
 
-install_binary() {
-  dest="$SYMBIOTE_HOME/bin/symbiote"
-  mkdir -p "$SYMBIOTE_HOME/bin"
-  TMP_DIR="$(mktemp -d)"
-  base="$(release_base)"
-  say "looking for a prebuilt core for $ASSET"
-  if download "$base/$ASSET" "$TMP_DIR/$ASSET" 2>/dev/null; then
-    if download "$base/$ASSET.sha256" "$TMP_DIR/$ASSET.sha256" 2>/dev/null; then
-      expected="$(cut -d ' ' -f 1 < "$TMP_DIR/$ASSET.sha256" | tr -d '\r\n')"
-      printf '%s' "$expected" | grep -Eq '^[0-9a-fA-F]{64}$' || die "The published checksum for $ASSET is malformed."
-      actual="$(sha256_of "$TMP_DIR/$ASSET")"
-      expected="$(printf '%s' "$expected" | tr 'A-F' 'a-f')"
-      [ "$expected" = "$actual" ] || die "Checksum mismatch for $ASSET (expected $expected, got $actual). Nothing was installed."
-      say "checksum verified"
-    else
-      note "no .sha256 is published for this release; the download was not checksum-verified"
-    fi
-    mv "$TMP_DIR/$ASSET" "$dest"
-    chmod 755 "$dest"
-    return 0
-  fi
+build_from_source() {
+  require_https "$SYMBIOTE_REPO" SYMBIOTE_REPO
+  has git || die "git is required to build from source."
   cargo="$(cargo_bin)"
-  if [ -n "$cargo" ]; then
-    say "no prebuilt core for $ASSET; building it with cargo (a few minutes)"
-    "$cargo" build --release --locked -p symbioted --manifest-path "$APP/rust/Cargo.toml"
-    cp "$APP/rust/target/release/symbiote" "$dest"
-    chmod 755 "$dest"
-    return 0
-  fi
-  die "There is no prebuilt Symbiote core for $ASSET yet and Rust is not installed.
-Install Rust from https://rustup.rs (one command), then run this installer again.
-It will build the core from source with: cargo build --release -p symbioted"
+  [ -n "$cargo" ] || die "Rust is required to build from source. Install it from https://rustup.rs (one command), then run this again."
+  say "cloning $SYMBIOTE_REPO ($SYMBIOTE_REF)"
+  git clone --quiet --depth 1 --branch "$SYMBIOTE_REF" "$SYMBIOTE_REPO.git" "$TMP_DIR/src"
+  say "building with cargo (a few minutes)"
+  "$cargo" build --release --locked -p symbioted --manifest-path "$TMP_DIR/src/rust/Cargo.toml"
+  cp "$TMP_DIR/src/rust/target/release/symbiote" "$TMP_DIR/symbiote"
+  chmod 755 "$TMP_DIR/symbiote"
 }
 
-install_shim() {
-  mkdir -p "$SYMBIOTE_BIN_DIR"
-  shim="$SYMBIOTE_BIN_DIR/symbiote"
-  printf '#!/bin/sh\nSYMBIOTE_HOME='"'"'%s'"'"' SYMBIOTE_BIN='"'"'%s'"'"' exec '"'"'%s'"'"' '"'"'%s'"'"' "$@"\n' \
-    "$SYMBIOTE_HOME" "$SYMBIOTE_HOME/bin/symbiote" "$NODE_BIN" "$APP/bin/symbiote.js" > "$shim"
-  chmod 755 "$shim"
-  say "installed the symbiote command at $shim"
+install_binary() {
+  dest="$SYMBIOTE_BIN_DIR/symbiote"
+  if mkdir -p "$SYMBIOTE_BIN_DIR" 2>/dev/null && [ -w "$SYMBIOTE_BIN_DIR" ]; then
+    mv -f "$TMP_DIR/symbiote" "$dest"
+  else
+    has sudo || die "$SYMBIOTE_BIN_DIR is not writable and sudo is missing. Use --bin-dir \"\$HOME/.local/bin\"."
+    say "$SYMBIOTE_BIN_DIR needs root. This runs:"
+    note "sudo install -m 0755 <downloaded symbiote> $dest"
+    if can_ask; then
+      case "$(ask 'Run it with sudo? [y/N]')" in
+        y|Y|yes|YES) ;;
+        *) die "Nothing was installed. Run again with --bin-dir \"\$HOME/.local/bin\"." ;;
+      esac
+    elif [ "$ASSUME_YES" = 0 ]; then
+      die "$SYMBIOTE_BIN_DIR needs root and there is no terminal to ask. Use --yes to allow sudo, or --bin-dir."
+    fi
+    sudo install -m 0755 "$TMP_DIR/symbiote" "$dest"
+  fi
+  "$dest" version >/dev/null 2>&1 || die "The installed binary does not run on this system: $dest"
+  say "installed $("$dest" version) at $dest"
   case ":$PATH:" in
     *":$SYMBIOTE_BIN_DIR:"*) ;;
-    *) note "add $SYMBIOTE_BIN_DIR to your PATH to run symbiote from anywhere" ;;
+    *) note "add $SYMBIOTE_BIN_DIR to your PATH to run symbiote from anywhere, for example:"
+       note "  echo 'export PATH=\"$SYMBIOTE_BIN_DIR:\$PATH\"' >> ~/.profile" ;;
   esac
+  SYMBIOTE_EXE="$dest"
 }
 
 hand_off() {
-  if [ "${SYMBIOTE_NO_SETUP:-0}" = 1 ]; then
+  if [ "$NO_SETUP" = 1 ]; then
     say "done. Run: symbiote setup"
     return 0
   fi
   if [ -t 1 ] && (exec </dev/tty) 2>/dev/null; then
     say "starting the setup wizard"
-    if [ "${SYMBIOTE_WINDOW:-0}" = 1 ]; then
-      set -- setup --window
-    else
-      set -- setup
-    fi
-    SYMBIOTE_BIN="$SYMBIOTE_HOME/bin/symbiote"
-    export SYMBIOTE_HOME SYMBIOTE_BIN
-    "$NODE_BIN" "$APP/bin/symbiote.js" "$@" </dev/tty
-  else
-    say "installed. No terminal is attached, so run the wizard yourself: symbiote setup"
+    cleanup
+    exec "$SYMBIOTE_EXE" setup </dev/tty
   fi
+  say "installed. No terminal is attached, so run the wizard yourself: symbiote setup"
+  note "or non-interactively: symbiote setup --yes --upstream http://127.0.0.1:3000 --email you@example.com"
 }
 
 main() {
+  parse_args "$@"
   trap cleanup EXIT INT TERM
   banner
-  check_prereqs
+  require_https "$SYMBIOTE_REPO" SYMBIOTE_REPO
+  valid_version "$SYMBIOTE_VERSION"
   detect_target
-  fetch_source
+  choose_bin_dir
+  TMP_DIR="$(mktemp -d)"
+  if [ "$FROM_SOURCE" = 1 ]; then
+    build_from_source
+  elif ! fetch_release; then
+    note "no prebuilt $ASSET for $SYMBIOTE_VERSION; building from source instead"
+    build_from_source
+  fi
   install_binary
-  install_shim
   hand_off
 }
 

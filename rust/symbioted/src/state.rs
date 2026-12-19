@@ -29,6 +29,10 @@ pub struct AppState {
     pub scanners: Arc<Scanners>,
     pub host: Arc<crate::host::HostHub>,
     pub arcade: Arc<crate::arcade::ArcadeTrap>,
+    pub bus: crate::bus::Bus,
+    pub shutdown: crate::jobs::Shutdown,
+    pub ext: crate::ext::Extensions,
+    pub started: std::time::Instant,
 }
 
 const WEAK_SECRETS: &[&str] = &[
@@ -60,6 +64,10 @@ impl AppState {
             scanners: Scanners::new(&data_dir),
             host: crate::host::HostHub::new(),
             arcade: crate::arcade::ArcadeTrap::new(),
+            bus: crate::bus::Bus::default(),
+            shutdown: crate::jobs::Shutdown::new(),
+            ext: crate::ext::Extensions::default(),
+            started: std::time::Instant::now(),
             store,
             limiter: RateLimiter::new(
                 config.rate_limit_per_window,

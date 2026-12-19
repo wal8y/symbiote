@@ -1,6 +1,14 @@
 (() => {
 'use strict';
 const API = '/api';
+const rowRefs = window.__rowRefs || (window.__rowRefs = new Map());
+let rowSeq = 0;
+function rowRef(item) {
+  if (rowRefs.size > 5000) rowRefs.clear();
+  const key = String(++rowSeq);
+  rowRefs.set(key, item);
+  return key;
+}
 
 let currentPage = 'chat';
 let threatFeedItems = [];
@@ -75,8 +83,8 @@ function navigate(page) {
   const titles = window.SOC?.titles || {
     dashboard:'Overview', threats:'Reports', profiles:'Profiles',
     analyze:'AI Triage', logs:'Request Logs', routes:'Route Monitor', sources:'Data Sources', policies:'Security Policies',
-    alerts:'Alert Queue', incidents:'Incidents', hunt:'Threat Hunt', mitre:'MITRE ATT&CK',
-    integrations:'Integrations', audit:'Audit Trail', users:'Team', globe:'Global Traffic', settings:'Settings', chat:'Symbiote AI', databases:'Database Security', 'ai-settings':'AI Engine', requests:'Request Inspector', defense:'Active Defense', infra:'Infrastructure',
+    alerts:'Alert Queue', incidents:'Incidents', playbooks:'Playbooks', hunt:'Threat Hunt', mitre:'MITRE ATT&CK', detections:'Detections',
+    integrations:'Integrations', audit:'Audit Trail', reports:'Reports', users:'Team', globe:'Global Traffic', settings:'Settings', chat:'Symbiote AI', databases:'Database Security', 'ai-settings':'AI Engine', requests:'Request Inspector', defense:'Active Defense', infra:'Infrastructure',
   };
   document.getElementById('topbarTitle').textContent = titles[page] || page;
   
@@ -91,6 +99,8 @@ function navigate(page) {
   else if (page === 'incidents' && window.SOC?.loadIncidents) window.SOC.loadIncidents();
   else if (page === 'mitre' && window.SOC?.loadMitre) window.SOC.loadMitre();
   else if (page === 'integrations' && window.SOC?.loadIntegrations) window.SOC.loadIntegrations();
+  else if (page === 'audit' && window.SOC?.loadAudit) window.SOC.loadAudit();
+  else if (page === 'hunt' && window.SOC?.loadHuntIocs) window.SOC.loadHuntIocs();
   else if (page === 'ai-settings' && window.AI?.loadAiSettingsPage) window.AI.loadAiSettingsPage();
   else if (page === 'users') loadUsers();
   else if (page === 'globe') {
@@ -121,7 +131,7 @@ async function fireThreat() {
       const hit = data.data || {};
       const place = [hit.city, hit.country].filter(Boolean).join(', ') || hit.ip;
       write(`${place} · ${hit.severity || 'hit'} · risk ${hit.risk ?? 0}`);
-      navigate('globe');
+      window.navigate('globe');
       loadCommandCenter().catch(() => {});
     }
   } catch {
@@ -134,7 +144,7 @@ async function fireThreat() {
 
 function bindStaticControls() {
   document.querySelectorAll('.nav-item[data-section]').forEach((el) => {
-    el.addEventListener('click', (e) => { e.preventDefault(); navigate(el.dataset.section); });
+    el.addEventListener('click', (e) => { e.preventDefault(); window.navigate(el.dataset.section); });
   });
   document.getElementById('menuToggle')?.addEventListener('click', () => {
     document.getElementById('sidebar')?.classList.toggle('open');
@@ -164,8 +174,28 @@ function startSSE() {
   sseSource.onerror = () => updateSidebarStatus(false);
 }
 
+let liveMark = '';
+let liveAt = 0;
+
 function updateKPIs(data) {
   setText('threatBadge', data.globalStats?.totalThreats || 0);
+  const g = data.globalStats || {};
+  const mark = `${g.totalThreats || 0}|${data.totalProfiles || 0}|${data.criticalProfiles || 0}|${data.highProfiles || 0}`;
+  const changed = liveMark && mark !== liveMark;
+  liveMark = mark;
+  if (!changed || Date.now() - liveAt < 3000) return;
+  liveAt = Date.now();
+  if (currentPage === 'threats') loadThreats();
+  else if (currentPage === 'profiles') loadProfiles();
+  else if (currentPage === 'dashboard') loadDNA();
+}
+
+function clientHints() {
+  const offset = -new Date().getTimezoneOffset() / 60;
+  return {
+    'X-Client-Screen': `${window.screen?.width || 0}x${window.screen?.height || 0}@${window.devicePixelRatio || 1}`,
+    'X-Client-TZ': `UTC${offset >= 0 ? '+' : ''}${Math.round(offset)}`,
+  };
 }
 
 async function loadClientTelemetry() {
@@ -207,7 +237,7 @@ async function loadDNA() {
   const fetcher = window.apiFetch || defaultApiFetch;
   try {
     const [dna, risk] = await Promise.all([
-      fetcher('/api/dna').catch(() => fetch(`${API}/dna`, { credentials: 'include' }).then((r) => r.json())),
+      fetcher('/api/dna', { headers: clientHints(), silent: true }).catch(() => fetch(`${API}/dna`, { credentials: 'include', headers: clientHints() }).then((r) => r.json())),
       fetcher('/api/threats/risk').catch(() => ({ success: false })),
     ]);
 
@@ -272,7 +302,12 @@ function normalizeAlert(a) {
     timestamp: a.detectedAt || a.timestamp,
     ipAddress: a.ipAddress,
     anomalies: a.anomalyTypes || a.anomalies,
+    details: Array.isArray(a.anomalies) ? a.anomalies : null,
     title: a.title,
+    userId: a.userId,
+    deviceInfo: a.deviceInfo,
+    explanation: a.explanation,
+    status: a.status,
   };
 }
 
@@ -301,7 +336,7 @@ async function loadProfiles() {
         const level = ['critical', 'high', 'medium', 'green'].includes(p.threatLevel) ? p.threatLevel : 'green';
         const label = esc(level);
         return `
-        <div class="pb-table-row cols-profiles" onclick="window.openProfileDrawer(${JSON.stringify(p).replace(/"/g, '&quot;')})">
+        <div class="pb-table-row cols-profiles" data-act="profile" data-ref="${rowRef(p)}">
           <span style="font-weight: 600; font-family: var(--mono); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${key}</span>
           <span><span class="badge ${level === 'high' ? 'badge-orange' : level === 'critical' ? 'badge-red' : level === 'medium' ? 'badge-yellow' : 'badge-green'}">${label}</span></span>
           <span class="mono">${p.requestCount || 0}</span>
@@ -401,6 +436,7 @@ function renderAnalyzeResult(data, activity) {
 }
 
 async function loadLogs() {
+  if (window.loadLogsEnhanced) return window.loadLogsEnhanced();
   const el = document.getElementById('logsTable');
   try {
     const method = document.getElementById('logMethodFilter').value;
@@ -414,7 +450,7 @@ async function loadLogs() {
         const ip = esc(log.ip || '?');
         const geo = log.geo?.country ? ` · ${esc(log.geo.city || '')} ${esc(log.geo.country)}` : '';
         return `
-        <div class="pb-table-row cols-logs" onclick="window.openLogDrawer(${JSON.stringify(log).replace(/"/g, '&quot;')})">
+        <div class="pb-table-row cols-logs" data-act="log" data-ref="${rowRef(log)}">
           <span><span class="log-method method-${methodClass}">${esc(method)}</span></span>
           <span style="font-family: var(--mono); font-weight: 500; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${path}</span>
           <span><span class="log-status status-${Math.floor((log.statusCode||200)/100)}">${log.statusCode||'?'}</span></span>
@@ -435,6 +471,7 @@ document.getElementById('clearLogsBtn')?.addEventListener('click', async () => {
   loadLogs();
 });
 document.getElementById('logMethodFilter')?.addEventListener('change', loadLogs);
+document.getElementById('logAiFilter')?.addEventListener('change', loadLogs);
 
 async function loadPlugins() {
   const el = document.getElementById('pluginsList');
@@ -658,8 +695,9 @@ async function bootApp() {
   }
 
   document.getElementById('logoutBtn')?.addEventListener('click', async () => {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
-    window.location.href = '/login.html';
+    const out = await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).then((r) => r.json()).catch(() => ({}));
+    const next = out && out.redirect;
+    window.location.href = typeof next === 'string' && /^https?:\/\//.test(next) ? next : '/login.html';
   });
 
   window.Globe?.start?.();
@@ -687,6 +725,9 @@ if (document.readyState === 'loading') {
   let _activeScanSourceId = null;
   let _sourceSSE = null;
   let _sourcesUiReady = false;
+  const h = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = h;
+  const scoreColor = (score) => (score >= 80 ? 'var(--red)' : score >= 60 ? 'var(--orange)' : score >= 30 ? 'var(--yellow)' : 'var(--green)');
 
   const srcApi = (path, opts) => (window.apiFetch ? window.apiFetch(path, opts) : fetch(path, { credentials: 'include', ...opts }).then(async (r) => {
     const d = await r.json();
@@ -726,7 +767,7 @@ if (document.readyState === 'loading') {
 
   function showFormError(msg) {
     const el = document.getElementById('connTestResult');
-    if (el) el.innerHTML = `<span style="color:var(--red)"><i class="fas fa-times"></i> ${msg}</span>`;
+    if (el) el.innerHTML = `<span style="color:var(--red)"><i class="fas fa-times"></i> ${h(msg)}</span>`;
   }
 
   function toggleSourceFormMode() {
@@ -774,23 +815,24 @@ if (document.readyState === 'loading') {
         return;
       }
 
-      const ICONS = { postgres:'🐘', mysql:'🐬', mongodb:'🍃', redis:'⚡' };
+      const ICONS = { postgres:'🐘', mysql:'🐬', mongodb:'🍃' };
       el.innerHTML = sources.map(s => `
-        <div class="source-item" data-id="${s.id}" onclick="window._selectSource('${s.id}')">
+        <div class="source-item" data-id="${h(s.id)}" data-src-act="select">
           <div class="source-top">
-            <div class="source-icon src-${s.type}">${ICONS[s.type]||'🗄️'}</div>
-            <div class="source-name">${s.label||s.id}</div>
-            <div class="source-status src-${s.status}"></div>
+            <div class="source-icon src-${h(s.type)}">${ICONS[s.type]||'🗄️'}</div>
+            <div class="source-name">${h(s.label||s.id)}</div>
+            <div class="source-status src-${h(s.status)}" title="${h(s.error || s.status)}"></div>
           </div>
-          <div class="source-meta">${s.type.toUpperCase()} · ${s.config?.connectionMode === 'uri' ? 'URI' : `${s.config?.host||'?'}:${s.config?.port||'?'}`} / ${s.config?.database||'?'}</div>
+          <div class="source-meta">${h(String(s.type).toUpperCase())} · ${s.config?.connectionMode === 'uri' ? 'URI' : `${h(s.config?.host||'?')}:${h(s.config?.port||'?')}`} / ${h(s.config?.database||'?')}</div>
+          ${s.error ? `<div class="source-meta" style="color:var(--red)">${h(s.error)}</div>` : ''}
           <div class="source-actions">
-            <button class="btn-xs" onclick="event.stopPropagation();scanSource('${s.id}')"><i class="fas fa-radar"></i> Scan</button>
-            <button class="btn-xs" onclick="event.stopPropagation();monitorSource('${s.id}')"><i class="fas fa-play"></i> Monitor</button>
-            <button class="btn-xs" style="color:var(--red)" onclick="event.stopPropagation();deleteSource('${s.id}')"><i class="fas fa-trash"></i></button>
+            <button class="btn-xs" data-src-act="scan"><i class="fas fa-radar"></i> Scan</button>
+            <button class="btn-xs" data-src-act="monitor"><i class="fas fa-play"></i> Monitor</button>
+            <button class="btn-xs" style="color:var(--red)" data-src-act="delete" title="Remove source"><i class="fas fa-trash"></i></button>
           </div>
         </div>`).join('');
     } catch(e) {
-      el.innerHTML = `<div style="color:var(--red);font-size:12px;padding:8px">${e.message}</div>`;
+      el.innerHTML = `<div style="color:var(--red);font-size:12px;padding:8px">${h(e.message)}</div>`;
     }
   }
 
@@ -800,16 +842,17 @@ if (document.readyState === 'loading') {
     try {
       const d = await srcApi('/api/sources/jobs/all');
       const jobs = d.data || [];
+      if (jobs.length && !_sourceSSE) startSourceStream();
       if (!jobs.length) { el.innerHTML = '<div style="font-size:11px;color:var(--text3);padding:4px">No active jobs</div>'; return; }
       el.innerHTML = jobs.map(j => `
         <div class="job-item">
           <div class="job-header">
-            <span class="job-table">${j.table}</span>
+            <span class="job-table">${h(j.table)}</span>
             <div class="job-controls">
-              <button class="btn-xs" onclick="pauseJob('${encodeURIComponent(j.jobId)}','${j.paused?'resume':'pause'}')">
+              <button class="btn-xs" data-job="${h(encodeURIComponent(j.jobId))}" data-job-act="${j.paused?'resume':'pause'}" title="${j.paused?'Resume':'Pause'}">
                 <i class="fas fa-${j.paused?'play':'pause'}"></i>
               </button>
-              <button class="btn-xs" style="color:var(--red)" onclick="stopJob('${encodeURIComponent(j.jobId)}')"><i class="fas fa-stop"></i></button>
+              <button class="btn-xs" style="color:var(--red)" data-job="${h(encodeURIComponent(j.jobId))}" data-job-act="stop" title="Stop"><i class="fas fa-stop"></i></button>
             </div>
           </div>
           <div class="job-stats">
@@ -818,6 +861,7 @@ if (document.readyState === 'loading') {
             <span>Errors: <span class="job-stat-val">${j.errors||0}</span></span>
           </div>
           <div style="font-size:10px;color:var(--text3);margin-top:2px">Last poll: ${j.lastPoll?window.timeAgo(j.lastPoll):'never'} ${j.paused?'· <span style="color:var(--yellow)">PAUSED</span>':''}</div>
+          ${j.lastError ? `<div style="font-size:10px;color:var(--red);margin-top:2px">${h(j.lastError)}</div>` : ''}
         </div>`).join('');
     } catch(_) { el.innerHTML = ''; }
   }
@@ -825,6 +869,27 @@ if (document.readyState === 'loading') {
   function initSourcesUi() {
     if (_sourcesUiReady) return;
     _sourcesUiReady = true;
+
+    document.getElementById('sourcesList')?.addEventListener('click', (event) => {
+      const item = event.target.closest('.source-item');
+      if (!item) return;
+      const id = item.dataset.id;
+      const act = event.target.closest('[data-src-act]')?.dataset.srcAct || 'select';
+      if (act === 'scan') window.scanSource(id);
+      else if (act === 'monitor') window.monitorSource(id);
+      else if (act === 'delete') window.deleteSource(id);
+      else window._selectSource(id);
+    });
+    document.getElementById('jobsList')?.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-job]');
+      if (!btn) return;
+      if (btn.dataset.jobAct === 'stop') window.stopJob(btn.dataset.job);
+      else window.pauseJob(btn.dataset.job, btn.dataset.jobAct);
+    });
+    document.getElementById('scanTables')?.addEventListener('click', (event) => {
+      const toggle = event.target.closest('.toggle-switch');
+      if (toggle) toggle.classList.toggle('on');
+    });
 
     document.getElementById('addSourceBtn')?.addEventListener('click', () => {
       const card = document.getElementById('sourceFormCard');
@@ -836,7 +901,7 @@ if (document.readyState === 'loading') {
 
     document.getElementById('sf-mode')?.addEventListener('change', toggleSourceFormMode);
     document.getElementById('sf-type')?.addEventListener('change', function() {
-      const ports = { postgres: 5432, mysql: 3306, mongodb: 27017, redis: 6379 };
+      const ports = { postgres: 5432, mysql: 3306, mongodb: 27017 };
       const portEl = document.getElementById('sf-port');
       if (portEl) portEl.value = ports[this.value] || '';
       toggleSourceFormMode();
@@ -920,53 +985,23 @@ if (document.readyState === 'loading') {
   async function loadPlatformDbForm() {
     try {
       const { data } = await srcApi('/api/sources/platform');
-      document.getElementById('pf-mode').value = 'fields';
-      document.getElementById('pf-host').value = data.dialect === 'sqlite' ? 'local' : (data.host || '');
-      document.getElementById('pf-port').value = data.dialect === 'sqlite' ? '' : (data.port || '');
-      document.getElementById('pf-database').value = data.storage || data.database || '';
-      document.getElementById('pf-username').value = data.username || 'venom';
-      togglePlatformFormMode();
+      const mb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((n || 0) / 1024))} KB`);
+      document.getElementById('pf-engine').textContent = data.dialect === 'sqlite' ? 'SQLite (embedded)' : (data.dialect || '-');
+      document.getElementById('pf-path').textContent = data.storage || '-';
+      document.getElementById('pf-size').textContent = `${mb(data.sizeBytes || 0)}${data.walBytes ? ` + ${mb(data.walBytes)} WAL` : ''}`;
       const st = document.getElementById('platformDbStatus');
-      if (st) st.textContent = data.connected
-        ? '● Connected (managed by Symbiote)'
-        : '○ Not connected — Symbiote will initialize the embedded SQLite database';
+      if (st) st.textContent = data.connected ? '● Online · read-only here' : '○ Database file not created yet';
     } catch (_) {}
   }
 
-  function togglePlatformFormMode() {
-    const isUri = document.getElementById('pf-mode')?.value === 'uri';
-    document.querySelectorAll('.pf-fields').forEach((el) => { el.style.display = isUri ? 'none' : ''; });
-    const uri = document.querySelector('.pf-uri');
-    if (uri) uri.style.display = isUri ? 'block' : 'none';
-  }
-
-  let _platformUiReady = false;
   function initPlatformDbUi() {
-    if (_platformUiReady) { loadPlatformDbForm(); return; }
-    _platformUiReady = true;
-    togglePlatformFormMode();
     loadPlatformDbForm();
-  }
-
-  function getPlatformPayload() {
-    const mode = document.getElementById('pf-mode')?.value || 'fields';
-    if (mode === 'uri') {
-      return { connectionMode: 'uri', connectionString: document.getElementById('pf-uri')?.value.trim() };
-    }
-    return {
-      connectionMode: 'fields',
-      host: document.getElementById('pf-host')?.value.trim(),
-      port: parseInt(document.getElementById('pf-port')?.value, 10) || 5432,
-      database: document.getElementById('pf-database')?.value.trim(),
-      username: document.getElementById('pf-username')?.value.trim(),
-      password: document.getElementById('pf-password')?.value,
-    };
   }
 
   function showSourceToast(msg) {
     const el = document.getElementById('connTestResult');
     if (el) {
-      el.innerHTML = `<span><i class="fas fa-check"></i> ${msg}</span>`;
+      el.innerHTML = `<span><i class="fas fa-check"></i> ${h(msg)}</span>`;
       setTimeout(() => { el.innerHTML = ''; }, 4000);
     }
   }
@@ -985,7 +1020,7 @@ if (document.readyState === 'loading') {
       renderScanResult(sourceId, d.data);
     } catch(e) {
       document.getElementById('scanResultsTitle').textContent = 'Scan failed';
-      document.getElementById('scanSummary').innerHTML = `<div style="color:var(--red)">${e.message}</div>`;
+      document.getElementById('scanSummary').innerHTML = `<div style="color:var(--red)">${h(e.message)}</div>`;
     }
   };
 
@@ -1000,20 +1035,20 @@ if (document.readyState === 'loading') {
 
     document.getElementById('scanTables').innerHTML = result.tables.map(t => {
       const mappingTags = Object.entries(t.mapping||{}).map(([k,v]) =>
-        `<span class="mapping-tag"><span class="mapping-key">${k}</span>→<span class="mapping-val">${v}</span></span>`
+        `<span class="mapping-tag"><span class="mapping-key">${h(k)}</span>→<span class="mapping-val">${h(v)}</span></span>`
       ).join('');
 
       const keyPatterns = t.keyPatterns ? t.keyPatterns.slice(0,5).map(kp =>
-        `<span class="mapping-tag" style="font-size:9px">${kp.pattern} (${kp.count})</span>`
+        `<span class="mapping-tag" style="font-size:9px">${h(kp.pattern)} (${h(kp.count)})</span>`
       ).join('') : '';
 
       return `
         <div class="scan-table-row">
           <div class="scan-table-top">
-            <span class="scan-table-name">${t.table}</span>
-            <span class="relevance-badge rel-${t.relevance}">${t.relevance}</span>
-            <label class="enable-toggle" onclick="event.stopPropagation()">
-              <div class="toggle-switch ${t.relevance!=='weak'&&t.relevance!=='none'?'on':''}" id="toggle-${t.table}" onclick="this.classList.toggle('on')"></div>
+            <span class="scan-table-name">${h(t.table)}</span>
+            <span class="relevance-badge rel-${h(t.relevance)}">${h(t.relevance)}</span>
+            <label class="enable-toggle">
+              <div class="toggle-switch ${t.relevance!=='weak'&&t.relevance!=='none'&&t.relevance!=='users'?'on':''}" data-table="${h(t.table)}" role="switch" tabindex="0"></div>
               Monitor
             </label>
           </div>
@@ -1040,8 +1075,8 @@ if (document.readyState === 'loading') {
 
   window.monitorSource = async function(sourceId) {
     const enabledTables = [];
-    document.querySelectorAll('.toggle-switch.on').forEach(el => {
-      const table = el.id.replace('toggle-', '');
+    document.querySelectorAll('#scanTables .toggle-switch.on').forEach(el => {
+      const table = el.dataset.table;
       if (table) enabledTables.push({ table, enabled: true });
     });
 
@@ -1115,17 +1150,17 @@ if (document.readyState === 'loading') {
     div.innerHTML = `
       <div class="feed-header" style="margin-bottom:4px">
         <div class="feed-badges">
-          ${isThreat?`<span class="threat-sev sev-badge-${analysis?.threatLevel||'medium'}">${(analysis?.threatLevel||'THREAT').toUpperCase()}</span>`:'<span class="threat-sev sev-badge-low">OK</span>'}
-          <span style="font-size:11px;font-family:var(--mono);color:var(--text2)">${user}</span>
+          ${isThreat?`<span class="threat-sev sev-badge-${h(analysis?.threatLevel||'medium')}">${h((analysis?.threatLevel||'THREAT').toUpperCase())}</span>`:'<span class="threat-sev sev-badge-low">OK</span>'}
+          <span style="font-size:11px;font-family:var(--mono);color:var(--text2)">${h(user)}</span>
         </div>
         <span class="feed-time">${window.timeAgo(activity?.timestamp||Date.now())}</span>
       </div>
       <div class="feed-meta" style="gap:12px">
-        <span><i class="fas fa-route"></i> ${endpoint}</span>
-        ${ip?`<span><i class="fas fa-globe"></i> ${ip}</span>`:''}
-        <span><i class="fas fa-gauge"></i> ${score}</span>
+        <span><i class="fas fa-route"></i> ${h(endpoint)}</span>
+        ${ip?`<span><i class="fas fa-globe"></i> ${h(ip)}</span>`:''}
+        <span><i class="fas fa-gauge"></i> ${h(score)}</span>
       </div>
-      ${isThreat && analysis?.anomalies?.length?`<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${analysis.anomalies.slice(0,3).map(a=>`<span class="anomaly-tag sev-badge-${a.severity}" style="font-size:10px">${a.type.replace(/_/g,' ')}</span>`).join('')}</div>`:''}`;
+      ${isThreat && analysis?.anomalies?.length?`<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${analysis.anomalies.slice(0,3).map(a=>`<span class="anomaly-tag sev-badge-${h(a.severity)}" style="font-size:10px">${h(String(a.type).replace(/_/g,' '))}</span>`).join('')}</div>`:''}`;
 
     feed.insertBefore(div, feed.firstChild);
 
@@ -1152,7 +1187,7 @@ if (document.readyState === 'loading') {
     const footer = document.getElementById('pbDrawerFooter') || document.querySelector('.pb-drawer-footer');
     if (footer) {
       footer.innerHTML = footerHtml || `
-        <button class="btn btn-sm" onclick="closeDrawer()">Close</button>
+        <button class="btn btn-sm" data-act="close-drawer">Close</button>
       `;
     }
     document.getElementById('pbDrawer').classList.add('open');
@@ -1225,8 +1260,10 @@ if (document.readyState === 'loading') {
     const title = `<i class="fas fa-shield-halved" style="color:var(--red)"></i> Threat Event Detail`;
     
     const sev = ev.severity || (ev.riskScore>=80?'critical':ev.riskScore>=60?'high':ev.riskScore>=30?'medium':'low');
-    const anomaliesList = ev.anomalies && ev.anomalies.length
-      ? ev.anomalies.map(a => `<span class="badge ${a.severity==='critical'?'badge-red':a.severity==='high'?'badge-orange':a.severity==='medium'?'badge-yellow':'badge-green'}" style="margin:2px">${a.type.replace(/_/g,' ')}</span>`).join('')
+    const anomalyItems = (ev.details && ev.details.length ? ev.details : ev.anomalies || [])
+      .map(a => (typeof a === 'string' ? { type: a, severity: ev.severity } : a || {}));
+    const anomaliesList = anomalyItems.length
+      ? anomalyItems.map(a => `<span class="badge ${a.severity==='critical'?'badge-red':a.severity==='high'?'badge-orange':a.severity==='medium'?'badge-yellow':'badge-green'}" style="margin:2px" title="${esc(a.description || '')}">${esc(String(a.type || 'anomaly').replace(/_/g,' '))}</span>`).join('')
       : `<span class="badge badge-blue">${ev.eventType||'Anomalous activity'}</span>`;
 
     let explanationHtml = '';
@@ -1281,7 +1318,7 @@ if (document.readyState === 'loading') {
       ${ev.deviceInfo ? `
         <div class="field-box" style="margin-top:10px">
           <div class="field-label">Device Fingerprint</div>
-          <div class="field-value mono" style="font-size:11px">Device: ${ev.deviceInfo.deviceType || '—'} · Browser: ${ev.deviceInfo.browser || '—'} · OS: ${ev.deviceInfo.os || '—'}</div>
+          <div class="field-value mono" style="font-size:11px">Device: ${esc(ev.deviceInfo.deviceType || '—')}${ev.deviceInfo.browser ? ` · Browser: ${esc(ev.deviceInfo.browser)}` : ''}${ev.deviceInfo.os ? ` · OS: ${esc(ev.deviceInfo.os)}` : ''}${ev.deviceInfo.fingerprint ? ` · DNA: ${esc(String(ev.deviceInfo.fingerprint).slice(0, 16))}` : ''}</div>
         </div>
       ` : ''}
 
@@ -1289,8 +1326,8 @@ if (document.readyState === 'loading') {
     `;
 
     const footer = `
-      <button class="btn btn-sm" onclick="closeDrawer()">Dismiss</button>
-      ${ev.id ? `<button class="btn-sm btn-danger" onclick="resolveThreatEvent('${ev.id}')"><i class="fas fa-check-circle"></i> Resolve Incident</button>` : ''}
+      <button class="btn btn-sm" data-act="close-drawer">Dismiss</button>
+      ${ev.id ? `<button class="btn-sm btn-danger" data-act="resolve-threat" data-id="${esc(ev.id)}"><i class="fas fa-check-circle"></i> Resolve Incident</button>` : ''}
     `;
 
     openDrawer(title, html, footer);
@@ -1368,6 +1405,24 @@ if (document.readyState === 'loading') {
       document.getElementById('runQueryBtn')?.click();
     }
   };
+  document.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]');
+    if (act) {
+      const id = act.dataset.id;
+      switch (act.dataset.act) {
+        case 'profile': return window.openProfileDrawer?.(window.__rowRefs?.get(act.dataset.ref));
+        case 'log': return window.openLogDrawer?.(window.__rowRefs?.get(act.dataset.ref));
+        case 'close-drawer': return window.closeDrawer?.();
+        case 'resolve-threat': return window.resolveThreatEvent?.(id);
+        case 'policy-toggle': e.stopPropagation(); return window.togglePolicy?.(id);
+        case 'policy': return window.openPolicyDrawer?.(id);
+        case 'policy-save': return window.savePolicyDetails?.(id);
+        default: break;
+      }
+    }
+    const btn = e.target.closest('[data-playground-query]');
+    if (btn) window.setPlaygroundQuery(btn.dataset.playgroundQuery);
+  });
 
   document.getElementById('runQueryBtn')?.addEventListener('click', async () => {
     const rawQuery = document.getElementById('queryInput').value.trim();
@@ -1402,10 +1457,7 @@ if (document.readyState === 'loading') {
     } else if (table === 'logs') {
       apiPath = `${API}/logger/logs`;
     } else if (table === 'data_sources') {
-      data = [
-        { id: 'main-postgres', type: 'PostgreSQL', host: 'localhost', database: 'graduation_db', status: 'connected' },
-        { id: 'payment-mysql', type: 'MySQL', host: '192.168.1.52', database: 'billing', status: 'connected' }
-      ];
+      apiPath = '/api/sources';
     } else {
       container.innerHTML = `<div style="padding:16px; color:var(--red); font-family:var(--mono);">Table "${table}" not found in current schema. Available: profiles, threats, logs, data_sources</div>`;
       return;
@@ -1502,13 +1554,13 @@ if (document.readyState === 'loading') {
     }
     
     el.innerHTML = systemPolicies.map(pol => `
-      <div class="pb-table-row" style="grid-template-columns: 2fr 1fr 1fr 1fr 1fr; display: grid; gap: 16px; padding: 12px 16px; align-items: center;" onclick="openPolicyDrawer('${pol.id}')">
-        <span style="font-weight:600; color:var(--text);">${pol.name}</span>
-        <span class="mono" style="color:var(--text-muted);">${pol.trigger}</span>
-        <span class="mono" style="font-weight:600; color:var(--accent);">${pol.threshold}</span>
-        <span><span class="badge ${pol.action==='BLOCK'?'badge-red':pol.action==='CHALLENGE'?'badge-orange':'badge-blue'}">${pol.action}</span></span>
-        <span onclick="event.stopPropagation();">
-          <div class="toggle-switch ${pol.enabled?'on':''}" onclick="togglePolicy('${pol.id}')"></div>
+      <div class="pb-table-row" style="grid-template-columns: 2fr 1fr 1fr 1fr 1fr; display: grid; gap: 16px; padding: 12px 16px; align-items: center;" data-act="policy" data-id="${esc(pol.id)}">
+        <span style="font-weight:600; color:var(--text);">${esc(pol.name)}</span>
+        <span class="mono" style="color:var(--text-muted);">${esc(pol.trigger)}</span>
+        <span class="mono" style="font-weight:600; color:var(--accent);">${esc(pol.threshold)}</span>
+        <span><span class="badge ${pol.action==='BLOCK'?'badge-red':pol.action==='CHALLENGE'?'badge-orange':'badge-blue'}">${esc(pol.action)}</span></span>
+        <span>
+          <div class="toggle-switch ${pol.enabled?'on':''}" data-act="policy-toggle" data-id="${esc(pol.id)}"></div>
         </span>
       </div>
     `).join('');
@@ -1562,8 +1614,8 @@ if (document.readyState === 'loading') {
     `;
 
     const footer = `
-      <button class="btn btn-sm" onclick="closeDrawer()">Cancel</button>
-      <button class="btn-sm btn-primary" onclick="savePolicyDetails('${policyId}')">Save Changes</button>
+      <button class="btn btn-sm" data-act="close-drawer">Cancel</button>
+      <button class="btn-sm btn-primary" data-act="policy-save" data-id="${esc(policyId)}">Save Changes</button>
     `;
 
     openDrawer(title, html, footer);
@@ -1603,7 +1655,8 @@ if (document.readyState === 'loading') {
   }
   window.savePolicyDetails = savePolicyDetails;
 
-  document.getElementById('addPolicyBtn')?.addEventListener('click', () => {
-    openPolicyDrawer('new');
+  document.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-goto]');
+    if (go) window.navigate(go.dataset.goto);
   });
 })();

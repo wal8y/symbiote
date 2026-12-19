@@ -297,9 +297,7 @@
       $('dfError').hidden = true;
     } catch (err) {
       $('dfError').hidden = false;
-      $('dfError').textContent = /SYMBIOTE_CORE_TOKEN/.test(err.message)
-        ? 'The Rust core is not connected. Set SYMBIOTE_CORE_TOKEN to an MCP token from the core.'
-        : `Could not reach the Rust core: ${err.message}`;
+      $('dfError').textContent = `Could not load active defense: ${err.message}`;
     }
     renderTiles();
   }

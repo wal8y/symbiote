@@ -1,15 +1,20 @@
 mod actions;
+mod core_link;
 mod dbactions;
 mod defense;
+pub mod detections;
 mod host;
 mod hunt;
+mod notify;
+mod playbooks;
+mod reports;
 mod sampling;
 mod stdio;
 
 pub use actions::{
     apply_proposal, attach_service, create_admin, grant_capability, list_alerts, list_findings,
-    list_services, reject_proposal, set_ai, setup_status, start_investigation, start_scan,
-    ActionError, CreatedAdmin, ScanOut,
+    investigation_input, list_services, reject_proposal, save_investigation, set_ai, setup_status, start_investigation,
+    start_scan, ActionError, CreatedAdmin, InvestigationOut, ScanOut,
 };
 pub use dbactions::{
     apply_db_fix, attach_database, dismiss_db_finding, list_databases, list_db_findings, list_db_threats,

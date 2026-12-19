@@ -17,11 +17,16 @@
   <link rel="stylesheet" href="ai-engine.css">
   <link rel="stylesheet" href="requests.css">
   <link rel="stylesheet" href="defense.css">
+  <link rel="stylesheet" href="playbooks.css">
+  <link rel="stylesheet" href="reports.css">
   <link rel="stylesheet" href="infra.css">
+  <link rel="stylesheet" href="detections.css">
   <link rel="stylesheet" href="command-center.css">
   <link rel="stylesheet" href="controls.css">
   <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="integrations.css">
   <link rel="stylesheet" href="easter.css">
+  <link rel="stylesheet" href="access.css">
   <script src="ascii-field.js"></script>
   <script src="boot-intro.js"></script>
   <script src="/vendor/chart.js"></script>
@@ -158,6 +163,8 @@
         <div id="incidentsGrid" class="incident-cards"></div>
       </section>
 
+      <section class="page" id="page-playbooks"></section>
+
       <section class="page" id="page-defense">
         <div id="dfError" class="df-error" hidden></div>
         <div class="df-tiles" id="dfTiles"></div>
@@ -191,6 +198,109 @@
             <span class="df-dim" id="dfFindCount"></span>
           </div>
           <div id="dfFindings"></div>
+        </div>
+      </section>
+
+      <section class="page" id="page-detections" data-tab="sigma">
+        <div class="dx-bar" id="dxBar">
+          <div class="dx-tabs" role="tablist">
+            <button type="button" class="dx-tab is-on" data-tab="sigma" role="tab">Sigma rules</button>
+            <button type="button" class="dx-tab" data-tab="intel" role="tab">Threat intel</button>
+          </div>
+          <div class="dx-tiles" id="dxTiles"></div>
+        </div>
+        <div class="card dx-card" id="dxRulesCard" data-dx-tab="sigma">
+          <div class="dx-card-head">
+            <h3>Sigma rules</h3>
+            <input type="search" id="dxRuleSearch" class="dx-input" placeholder="Filter by title, id, tag (attack.t1190)">
+            <select id="dxRuleOrigin" class="dx-input"><option value="">All sources</option><option value="builtin">Built-in</option><option value="custom">Custom</option><option value="sigmahq">SigmaHQ</option></select>
+            <select id="dxRuleLevel" class="dx-input"><option value="">Any level</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>informational</option></select>
+            <select id="dxRuleEnabled" class="dx-input"><option value="">Enabled and disabled</option><option value="true">Enabled</option><option value="false">Disabled</option></select>
+            <button type="button" class="btn-sm btn-primary" id="dxNewRule">New rule</button>
+          </div>
+          <div class="dx-table-wrap" id="dxRules"></div>
+        </div>
+        <div class="card dx-card" id="dxEditorCard" data-dx-tab="sigma">
+          <div class="dx-card-head">
+            <h3 id="dxEditorTitle">Rule editor</h3>
+            <span class="dx-dim" id="dxEditorMeta"></span>
+          </div>
+          <div class="dx-editor">
+            <div class="dx-code"><pre class="dx-gutter" id="dxGutter" aria-hidden="true">1</pre><textarea id="dxYaml" spellcheck="false" wrap="off" aria-label="Sigma rule YAML"></textarea></div>
+            <div class="dx-side">
+              <div class="dx-diag" id="dxDiag"><span class="dx-dim">Paste or write a Sigma rule. It is checked as you type.</span></div>
+              <div class="dx-row">
+                <label class="dx-lbl">Action
+                  <select id="dxAction" class="dx-input"><option value="alert">Alert</option><option value="block">Block in proxy</option><option value="log">Log only</option></select>
+                </label>
+                <label class="check"><input type="checkbox" class="switch" id="dxEnabled" checked> Enabled</label>
+              </div>
+              <div class="dx-row dx-actions">
+                <button type="button" class="btn-sm" id="dxTest">Test on last 24h</button>
+                <button type="button" class="btn-sm" id="dxDuplicate" hidden>Duplicate as custom</button>
+                <button type="button" class="btn-sm dx-danger" id="dxDelete" hidden>Delete</button>
+                <button type="button" class="btn-sm btn-primary" id="dxSave">Save rule</button>
+              </div>
+              <div class="dx-test" id="dxTestOut"></div>
+              <details class="dx-fields"><summary>Fields Symbiote fills for each logsource</summary><div id="dxFields"></div></details>
+            </div>
+          </div>
+        </div>
+        <div class="card dx-card" id="dxSigmaHqCard" data-dx-tab="sigma">
+          <div class="dx-card-head"><h3>SigmaHQ community rules</h3><span class="dx-dim" id="dxHqState"></span></div>
+          <p class="dx-note" id="dxHqLicense"></p>
+          <div class="dx-row">
+            <label class="check"><input type="checkbox" id="dxHqAccept"> I accept the DRL 1.1 attribution terms</label>
+            <button type="button" class="btn-sm btn-primary" id="dxHqImport">Import SigmaHQ webserver and Linux rules</button>
+            <button type="button" class="btn-sm dx-danger" id="dxHqRemove">Remove imported rules</button>
+          </div>
+          <div id="dxHqReport"></div>
+        </div>
+        <div class="card dx-card" id="dxFeedsCard" data-dx-tab="intel">
+          <div class="dx-card-head"><h3>Threat intel feeds</h3><span class="dx-dim" id="dxFeedNote"></span></div>
+          <div class="dx-table-wrap" id="dxFeeds"></div>
+          <form class="dx-feed-form" id="dxFeedForm" autocomplete="off">
+            <h4>Add a feed</h4>
+            <div class="dx-grid">
+              <label class="dx-lbl">Type<select id="dxFeedKind" class="dx-input"></select></label>
+              <label class="dx-lbl">Name<input id="dxFeedName" class="dx-input" maxlength="120"></label>
+              <label class="dx-lbl dx-wide">URL<input id="dxFeedUrl" class="dx-input" placeholder="https://"></label>
+              <label class="dx-lbl" id="dxFeedKeyWrap">API key<input id="dxFeedKey" class="dx-input" type="password" autocomplete="new-password"></label>
+              <label class="dx-lbl">On match<select id="dxFeedAction" class="dx-input"><option value="alert">Alert</option><option value="block">Block</option></select></label>
+              <label class="dx-lbl">Refresh every<select id="dxFeedInterval" class="dx-input"><option value="900">15 minutes</option><option value="1800">30 minutes</option><option value="3600" selected>1 hour</option><option value="21600">6 hours</option><option value="86400">1 day</option></select></label>
+              <label class="dx-lbl dx-kind" data-kinds="csv">Column (number or header name)<input id="dxFeedColumn" class="dx-input" placeholder="0"></label>
+              <label class="dx-lbl dx-kind" data-kinds="csv">Delimiter<input id="dxFeedDelim" class="dx-input" maxlength="2" placeholder=","></label>
+              <label class="dx-lbl dx-kind" data-kinds="csv txt">Indicator type<select id="dxFeedIocKind" class="dx-input"><option value="auto">Detect</option><option>ip</option><option>cidr</option><option>domain</option><option>url</option><option>sha256</option><option>md5</option><option>email</option></select></label>
+              <label class="dx-lbl dx-kind" data-kinds="threatfox">Days of IOCs<input id="dxFeedDays" class="dx-input" type="number" min="1" max="7" value="1"></label>
+              <label class="dx-lbl dx-kind dx-wide" data-kinds="taxii">Collection<span class="dx-inline"><select id="dxFeedCollection" class="dx-input"><option value="">Discover collections first</option></select><button type="button" class="btn-sm" id="dxDiscover">Discover</button></span></label>
+              <label class="dx-lbl dx-kind dx-wide" data-kinds="csv txt feodo urlhaus">Pinned sha256 (optional)<input id="dxFeedSha" class="dx-input" placeholder="64 hex characters"></label>
+              <label class="check dx-wide"><input type="checkbox" id="dxFeedPrivate"> Allow private network address (internal MISP, TAXII or list server)</label>
+            </div>
+            <div class="dx-row"><span class="dx-dim" id="dxFeedLicense"></span><button type="submit" class="btn-sm btn-primary">Add feed</button></div>
+          </form>
+        </div>
+        <div class="card dx-card" id="dxIocCard" data-dx-tab="intel">
+          <div class="dx-card-head">
+            <h3>Indicators</h3>
+            <input type="search" id="dxIocSearch" class="dx-input" placeholder="Search value, source or tag">
+            <select id="dxIocKind" class="dx-input"><option value="">Any type</option><option>ip</option><option>cidr</option><option>domain</option><option>url</option><option>sha256</option><option>sha1</option><option>md5</option><option>ja3</option><option>email</option></select>
+            <select id="dxIocFeed" class="dx-input"><option value="">Any feed</option></select>
+            <label class="check"><input type="checkbox" id="dxIocExpired"> Show expired</label>
+          </div>
+          <div class="dx-lookup">
+            <input id="dxLookup" class="dx-input" placeholder="Check an IP, domain, URL or hash against every feed">
+            <button type="button" class="btn-sm" id="dxLookupBtn">Check</button>
+            <span id="dxLookupOut" class="dx-dim"></span>
+          </div>
+          <div class="dx-table-wrap" id="dxIocs"></div>
+          <form class="dx-ioc-form" id="dxIocForm" autocomplete="off">
+            <input id="dxIocValue" class="dx-input" placeholder="Indicator (IP, CIDR, domain, URL, hash, email)" required>
+            <select id="dxIocAddKind" class="dx-input"><option value="">Detect type</option><option>ip</option><option>cidr</option><option>domain</option><option>url</option><option>sha256</option><option>md5</option><option>email</option></select>
+            <input id="dxIocConf" class="dx-input" type="number" min="0" max="100" value="80" title="Confidence">
+            <input id="dxIocTags" class="dx-input" placeholder="Tags">
+            <input id="dxIocDays" class="dx-input" type="number" min="0" max="3650" placeholder="Expires in days">
+            <button type="submit" class="btn-sm btn-primary">Add indicator</button>
+          </form>
         </div>
       </section>
 
@@ -241,14 +351,41 @@
       </section>
 
       <section class="page" id="page-integrations">
-        <p class="ops-note">Saved endpoints receive <span class="mono">alert.created</span>. Secrets stay on the server. Inbound alerts still POST to <span class="mono">/api/integrations/ingest</span>.</p>
-        <div id="integrationCatalog"></div>
+        <p class="ops-note">Route alerts, incidents, host detections, audit events and proxy requests to chat, paging, email and your SIEM. Secrets are sealed on the server. Inbound alerts POST to <span class="mono">/api/integrations/ingest</span>.</p>
+        <div id="notifyHub"></div>
       </section>
 
       <section class="page" id="page-audit">
         <div class="pb-table-wrapper">
           <div class="pb-table-header cols-audit"><span>Time</span><span>Actor</span><span>Action</span><span>Resource</span></div>
           <div id="auditTable" class="pb-table-body"></div>
+        </div>
+      </section>
+
+      <section class="page" id="page-reports">
+        <div class="card rp-card" id="rpGenerateCard">
+          <div class="rp-head"><h3>Generate a report</h3><p>Standalone HTML with charts, a print-ready PDF and CSV exports of every table, built from live data.</p></div>
+          <div class="rp-kinds" id="rpKinds" role="radiogroup" aria-label="Report type"></div>
+          <div class="rp-form">
+            <label>Period<select id="rpDays"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="custom">Custom range</option></select></label>
+            <label class="rp-custom" hidden>From<input type="date" id="rpFrom"></label>
+            <label class="rp-custom" hidden>To<input type="date" id="rpTo"></label>
+            <label>Timezone<input type="text" id="rpTz" list="rpTzList" spellcheck="false" autocomplete="off"></label>
+            <div class="rp-formats"><span>Formats</span><label class="check"><input type="checkbox" checked disabled> HTML</label><label class="check"><input type="checkbox" id="rpPdf" checked> PDF</label><label class="check"><input type="checkbox" id="rpCsv" checked> CSV</label></div>
+          </div>
+          <div class="rp-dest" id="rpDest"></div>
+          <div class="rp-actions"><button type="button" class="btn-primary" id="rpGenerate">Generate now</button><span class="rp-dim" id="rpStatus" role="status"></span></div>
+          <datalist id="rpTzList"></datalist>
+        </div>
+        <div class="card rp-card" id="rpSchedulesCard">
+          <div class="rp-head"><h3>Schedules</h3><p>Reports built on a timetable in your timezone and sent to notification destinations.</p><button type="button" class="btn-sm" id="rpNewSchedule">New schedule</button></div>
+          <form class="rp-sched-form" id="rpSchedForm" hidden></form>
+          <div id="rpSchedules"></div>
+        </div>
+        <div class="card rp-card" id="rpHistoryCard">
+          <div class="rp-head"><h3>Report history</h3><p>Generated reports are kept until the retention limit.</p><select id="rpFilter" aria-label="Filter by type"><option value="">All types</option></select></div>
+          <div id="rpHistory"></div>
+          <div class="rp-retention" id="rpRetention"></div>
         </div>
       </section>
 
@@ -467,7 +604,7 @@
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
             <h3><i class="fas fa-route"></i> Route Monitor</h3>
-            <button class="btn-sm" onclick="window.RouteMonitor?.refresh?.()">
+            <button class="btn-sm" data-rm="refresh">
               <i class="fas fa-sync"></i> Refresh
             </button>
           </div>
@@ -496,10 +633,10 @@
           </div>
 
           <div style="display: flex; gap: 1rem; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem;">
-            <button class="tab-btn active" data-tab="logs" onclick="window.RouteMonitor?.switchTab('logs')">
+            <button class="tab-btn active" data-tab="logs">
               <i class="fas fa-list"></i> Request Logs
             </button>
-            <button class="tab-btn" data-tab="routes" onclick="window.RouteMonitor?.switchTab('routes')">
+            <button class="tab-btn" data-tab="routes">
               <i class="fas fa-route"></i> Secured Routes
             </button>
           </div>
@@ -507,8 +644,8 @@
           <div class="tab-content active" id="routeTabLogs">
             <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap;">
               <input type="text" id="routeFilterPath" placeholder="Filter by path..." 
-                     style="flex: 1; min-width: 150px;" onkeyup="window.RouteMonitor?.applyFilters()">
-              <select id="routeFilterMethod" style="min-width: 120px;" onchange="window.RouteMonitor?.applyFilters()">
+                     style="flex: 1; min-width: 150px;">
+              <select id="routeFilterMethod" style="min-width: 120px;">
                 <option value="">All Methods</option>
                 <option value="GET">GET</option>
                 <option value="POST">POST</option>
@@ -516,8 +653,8 @@
                 <option value="DELETE">DELETE</option>
               </select>
               <input type="text" id="routeFilterIP" placeholder="Filter by IP..." 
-                     style="min-width: 150px;" onkeyup="window.RouteMonitor?.applyFilters()">
-              <select id="routeFilterBlocked" style="min-width: 120px;" onchange="window.RouteMonitor?.applyFilters()">
+                     style="min-width: 150px;">
+              <select id="routeFilterBlocked" style="min-width: 120px;">
                 <option value="">All Requests</option>
                 <option value="true">Blocked Only</option>
                 <option value="false">Allowed Only</option>
@@ -609,25 +746,14 @@
       <section class="page" id="page-sources">
         <div class="card" style="padding:16px;margin-bottom:16px" id="platformDbCard">
           <h4 class="theme-panel-title" style="margin-bottom:12px;font-size:11px"><i class="fas fa-server"></i> Platform Database (SOC persistence)</h4>
-          <form id="platformDbForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end">
-            <div class="form-group">
-              <label>Mode</label>
-              <select id="pf-mode" style="height:36px" disabled>
-                <option value="fields">Host / Port / Fields</option>
-                <option value="uri">Connection URI</option>
-              </select>
-            </div>
-            <div class="form-group pf-fields"><label>Host</label><input type="text" id="pf-host" placeholder="localhost" disabled></div>
-            <div class="form-group pf-fields"><label>Port</label><input type="number" id="pf-port" placeholder="5432" disabled></div>
-            <div class="form-group pf-fields"><label>Database</label><input type="text" id="pf-database" placeholder="venom" disabled></div>
-            <div class="form-group pf-fields"><label>User</label><input type="text" id="pf-username" placeholder="venom" disabled></div>
-            <div class="form-group pf-fields"><label>Password</label><input type="password" id="pf-password" placeholder="managed" disabled></div>
-            <div class="form-group pf-uri" style="display:none;grid-column:1/-1"><label>PostgreSQL URI</label>
-              <input type="text" id="pf-uri" placeholder="managed by Symbiote" style="width:100%" disabled></div>
-          </form>
+          <div class="pf-info" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;font-size:12px">
+            <div><div style="color:var(--text-dim);font-size:10px;text-transform:uppercase">Engine</div><div class="mono" id="pf-engine">SQLite</div></div>
+            <div style="grid-column:span 2"><div style="color:var(--text-dim);font-size:10px;text-transform:uppercase">File</div><div class="mono" id="pf-path" style="word-break:break-all">-</div></div>
+            <div><div style="color:var(--text-dim);font-size:10px;text-transform:uppercase">Size</div><div class="mono" id="pf-size">-</div></div>
+          </div>
           <div id="platformDbStatus" style="margin-top:8px;font-size:11px;color:var(--text-dim)"></div>
           <div style="margin-top:6px;font-size:11px;color:var(--text-dim)">
-            Managed by Symbiote (SQLite). Connect external databases under Data Sources for monitoring.
+            Symbiote keeps its own data in this embedded file. Back it up with the rest of the data folder. External databases are monitored below under Data Sources.
           </div>
         </div>
 
@@ -677,7 +803,6 @@
                       <option value="postgres">PostgreSQL</option>
                       <option value="mysql">MySQL / MariaDB</option>
                       <option value="mongodb">MongoDB</option>
-                      <option value="redis">Redis</option>
                     </select>
                   </div>
                   <div class="form-group">
@@ -768,9 +893,9 @@
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                 <h4 class="theme-panel-title" style="margin: 0; font-size: 11px;"><i class="fas fa-terminal" style="color: var(--primary);"></i> SQL/NoSQL Query Playground Console</h4>
                 <div style="display: flex; gap: 8px;">
-                  <button class="btn-xs btn" style="font-size: 10px; padding: 2px 8px;" onclick="setPlaygroundQuery('SELECT * FROM profiles')">Profiles</button>
-                  <button class="btn-xs btn" style="font-size: 10px; padding: 2px 8px;" onclick="setPlaygroundQuery('SELECT * FROM threats')">Threats</button>
-                  <button class="btn-xs btn" style="font-size: 10px; padding: 2px 8px;" onclick="setPlaygroundQuery('SELECT * FROM logs')">Logs</button>
+                  <button class="btn-xs btn" style="font-size: 10px; padding: 2px 8px;" data-playground-query="SELECT * FROM profiles">Profiles</button>
+                  <button class="btn-xs btn" style="font-size: 10px; padding: 2px 8px;" data-playground-query="SELECT * FROM threats">Threats</button>
+                  <button class="btn-xs btn" style="font-size: 10px; padding: 2px 8px;" data-playground-query="SELECT * FROM logs">Logs</button>
                 </div>
               </div>
               <div style="display: flex; gap: 10px; margin-bottom: 12px;">
@@ -1029,8 +1154,10 @@
             <i class="fas fa-filter"></i>
             <input type="text" id="policySearch" placeholder="Filter active security policies by trigger, type, action...">
           </div>
-          <button class="btn-primary" id="addPolicyBtn"><i class="fas fa-plus"></i> New Policy</button>
+          <button class="btn" data-goto="detections"><i class="fas fa-plus"></i> New detection rule</button>
+          <button class="btn-primary" data-goto="playbooks"><i class="fas fa-bolt"></i> New playbook</button>
         </div>
+        <p class="policy-note" style="margin:0 0 14px;color:var(--text-muted);font-size:12px">These policies show how the proxy is enforcing right now. Thresholds and rate limits are set in <code>symbiote.toml</code> (<code>block_threshold</code>, <code>alert_threshold</code>, <code>rate_limit_per_window</code>) and apply on restart. Add detections on the Detections page and automated responses on the Playbooks page.</p>
 
         <div class="pb-table-wrapper">
           <div class="pb-table-header" style="grid-template-columns: 2fr 1fr 1fr 1fr 1fr; display: grid; gap: 16px; padding: 10px 16px;">
@@ -1169,9 +1296,14 @@
   <script src="requests.js"></script>
   <script src="defense.js"></script>
   <script src="infra.js"></script>
+  <script src="detections.js"></script>
   <script src="command-center.js"></script>
   <script src="app.js"></script>
+  <script src="integrations.js"></script>
   <script src="soc-app.js"></script>
+  <script src="playbooks.js"></script>
+  <script src="access.js"></script>
+  <script src="reports.js"></script>
   <script src="ai-console.js"></script>
   <script src="route-monitor.js"></script>
   <script src="assistant.js"></script>

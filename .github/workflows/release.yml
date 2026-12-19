@@ -37,7 +37,7 @@ jobs:
             asset: symbiote-windows-x86_64.exe
             exe: symbiote.exe
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -48,6 +48,15 @@ jobs:
       - name: Build
         shell: bash
         run: cargo build --release --locked -p symbioted --target "${{ matrix.target }}" --manifest-path rust/Cargo.toml
+      - name: Check the dashboard is embedded
+        shell: bash
+        run: test -f public/index.html
+      - name: Smoke test
+        if: matrix.target != 'x86_64-apple-darwin'
+        shell: bash
+        run: |
+          "rust/target/${{ matrix.target }}/release/${{ matrix.exe }}" version
+          "rust/target/${{ matrix.target }}/release/${{ matrix.exe }}" help
       - name: Package
         shell: bash
         run: |
@@ -60,7 +69,7 @@ jobs:
             shasum -a 256 "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
           fi
           cat "${{ matrix.asset }}.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ${{ matrix.asset }}
           path: dist/*
@@ -72,7 +81,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true

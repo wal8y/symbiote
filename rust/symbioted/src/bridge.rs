@@ -22,7 +22,7 @@ const LIVE_SECS: u64 = 60;
 const FORGET_SECS: u64 = 600;
 const MAX_PROMPT: usize = 400_000;
 const MAX_WAIT_MS: u64 = 300_000;
-const AGENT_DOMAIN: &str = "agents.symbiote.local";
+pub(crate) const AGENT_DOMAIN: &str = "agents.symbiote.local";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -88,6 +88,10 @@ pub struct Hub {
 }
 
 static HUB: LazyLock<Hub> = LazyLock::new(Hub::default);
+
+pub(crate) fn hub() -> &'static Hub {
+    &HUB
+}
 
 impl Hub {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -426,7 +430,7 @@ async fn identity(State(state): State<AppState>, headers: HeaderMap, Json(body):
         Err(err) => return Err(err.into()),
     };
     let token = if fresh || body.rotate {
-        Some(state.store.create_mcp_token(&agent.id).await?)
+        Some(state.store.rotate_mcp_token(&agent.id).await?)
     } else {
         None
     };

@@ -1,45 +1,27 @@
 # syntax=docker/dockerfile:1
 
-# ── Dependencies ──────────────────────────────────────────────────────────────
-FROM node:20-alpine AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+FROM rust:1-bookworm AS build
+WORKDIR /src
+COPY rust ./rust
+COPY public ./public
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/rust/target \
+    cargo build --release --locked -p symbioted --manifest-path rust/Cargo.toml \
+ && install -m 0755 rust/target/release/symbiote /symbiote \
+ && mkdir -p /data-skel
 
-# ── Production image ──────────────────────────────────────────────────────────
-FROM node:20-alpine AS production
-
-RUN apk add --no-cache dumb-init curl \
-  && addgroup -g 1001 -S nodejs \
-  && adduser -S nodejs -u 1001 -G nodejs
-
-WORKDIR /app
-
-COPY --from=deps --chown=nodejs:nodejs /app/node_modules ./node_modules
-COPY --chown=nodejs:nodejs package.json package-lock.json ./
-COPY --chown=nodejs:nodejs server.js mock-backend.js ./
-COPY --chown=nodejs:nodejs config ./config
-COPY --chown=nodejs:nodejs core ./core
-# core/ai included in core/
-COPY --chown=nodejs:nodejs middleware ./middleware
-COPY --chown=nodejs:nodejs models ./models
-COPY --chown=nodejs:nodejs plugins ./plugins
-COPY --chown=nodejs:nodejs routes ./routes
-COPY --chown=nodejs:nodejs services ./services
-COPY --chown=nodejs:nodejs utils ./utils
-COPY --chown=nodejs:nodejs public ./public
-COPY --chown=nodejs:nodejs docker ./docker
-RUN chmod +x /app/docker/entrypoint.sh
-
-ENV NODE_ENV=production \
-    PORT=3001
-
-USER nodejs
-
-EXPOSE 3001
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:${PORT}/health || exit 1
-
-ENTRYPOINT ["dumb-init", "--"]
-CMD ["/app/docker/entrypoint.sh"]
+FROM gcr.io/distroless/cc-debian12:nonroot
+COPY --from=build /symbiote /usr/local/bin/symbiote
+COPY --from=build --chown=65532:65532 /data-skel /data
+ENV CONSOLE_HOST=0.0.0.0 \
+    PROXY_HOST=0.0.0.0 \
+    SYMBIOTE_PORT=3001 \
+    PROXY_PORT=8080 \
+    DATA_DIR=/data \
+    RUST_LOG=symbioted=info,symbiote=info
+USER 65532:65532
+VOLUME ["/data"]
+EXPOSE 3001 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/usr/local/bin/symbiote", "health"]
+ENTRYPOINT ["/usr/local/bin/symbiote"]
+CMD ["run"]

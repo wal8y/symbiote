@@ -37,6 +37,7 @@ pub fn proxy_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .fallback(proxy_request)
+        .layer(axum::middleware::from_fn_with_state(state.clone(), crate::behavior::proxy_observe))
         .with_state(state)
 }
 
@@ -234,6 +235,20 @@ async fn proxy_request(
         return with_security(response, production);
     }
 
+    let forwarded: Vec<String> = if state.config.trust_proxy {
+        header_str(&headers, "x-forwarded-for").map(|v| v.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty() && *p != ip).take(8).collect()).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let body_text = if multipart { String::from_utf8_lossy(head).into_owned() } else { sample.clone() };
+    let mut checked = crate::detections::check_request(
+        &state,
+        &crate::detections::Seen { ip: &ip, forwarded, method: method.as_str(), path: &path, query: &query, headers: &header_pairs, body: &body, text: &body_text, service: None },
+    );
+    if let Some(verdict) = checked.block.take() {
+        return detection_block(&state, &method, &path, &query, &ip, &user_agent, &body, detail, &verdict).await;
+    }
+
     if outcome.blocked {
         record(
             &state,
@@ -308,6 +323,9 @@ async fn proxy_request(
                     );
                 }
             };
+            if let Some(verdict) = crate::detections::check_response(&state, checked.record.take(), &ip, &path, None, status.as_u16()) {
+                return detection_block(&state, &method, &path, &query, &ip, &user_agent, &body, detail, &verdict).await;
+            }
             record(
                 &state,
                 &method,
@@ -359,6 +377,25 @@ async fn proxy_request(
             )
         }
     }
+}
+
+async fn detection_block(
+    state: &AppState,
+    method: &Method,
+    path: &str,
+    query: &str,
+    ip: &str,
+    user_agent: &str,
+    body: &[u8],
+    detail: Option<&Dissection>,
+    verdict: &crate::detections::Verdict,
+) -> Response {
+    record(state, method, path, query, ip, user_agent, body, Some(403), Some(&verdict.rule), 100, true, false, "block", detail).await;
+    let service = state.store.proxied_service().await.ok().flatten().map(|s| s.name).unwrap_or_else(|| "proxy".into());
+    crate::detections::raise(state, &service, verdict).await;
+    let mut response = json_status(StatusCode::FORBIDDEN, &format!("blocked by {}", verdict.rule));
+    response.headers_mut().insert("x-symbiote", HeaderValue::from_static("blocked"));
+    with_security(response, state.config.production)
 }
 
 fn forward_headers(mut builder: reqwest::RequestBuilder, headers: &HeaderMap) -> reqwest::RequestBuilder {

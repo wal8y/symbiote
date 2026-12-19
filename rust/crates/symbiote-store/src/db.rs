@@ -213,8 +213,8 @@ pub enum ObserveHead {
 
 #[derive(Clone)]
 pub struct Store {
-    pool: SqlitePool,
-    key: [u8; 32],
+    pub(crate) pool: SqlitePool,
+    pub(crate) key: [u8; 32],
 }
 
 impl std::fmt::Debug for Store {
@@ -540,6 +540,7 @@ impl Store {
                 .execute(&pool)
                 .await?;
         }
+        crate::migrations::run(&pool).await?;
         Ok(Self { pool, key })
     }
 
@@ -707,85 +708,6 @@ impl Store {
             .execute(&self.pool)
             .await?;
         self.get_user(&user.id).await
-    }
-
-    pub async fn set_ai(
-        &self,
-        provider: &str,
-        model: &str,
-        base_url: &str,
-        api_key: Option<&str>,
-    ) -> Result<(), StoreError> {
-        let (nonce, cipher) = match api_key {
-            Some(key) if !key.is_empty() => {
-                let (nonce, cipher) = crypto::seal(&self.key, key.as_bytes())?;
-                (Some(nonce), Some(cipher))
-            }
-            _ => (None, None),
-        };
-        let existing = self.get_ai_raw().await?;
-        let (nonce, cipher) = if nonce.is_none() {
-            if let Some(row) = existing {
-                (row.0, row.1)
-            } else {
-                (None, None)
-            }
-        } else {
-            (nonce, cipher)
-        };
-        sqlx::query(
-            "INSERT INTO ai_config (id, provider, model, base_url, key_nonce, key_cipher, updated_at)
-             VALUES (1, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(id) DO UPDATE SET
-               provider = excluded.provider,
-               model = excluded.model,
-               base_url = excluded.base_url,
-               key_nonce = excluded.key_nonce,
-               key_cipher = excluded.key_cipher,
-               updated_at = excluded.updated_at",
-        )
-        .bind(provider)
-        .bind(model)
-        .bind(base_url)
-        .bind(nonce)
-        .bind(cipher)
-        .bind(now())
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    async fn get_ai_raw(&self) -> Result<Option<(Option<String>, Option<String>)>, StoreError> {
-        let row = sqlx::query("SELECT key_nonce, key_cipher FROM ai_config WHERE id = 1")
-            .fetch_optional(&self.pool)
-            .await?;
-        Ok(row.map(|row| (row.get("key_nonce"), row.get("key_cipher"))))
-    }
-
-    pub async fn get_ai(&self) -> Result<Option<AiSecret>, StoreError> {
-        let row = sqlx::query(
-            "SELECT provider, model, base_url, key_nonce, key_cipher FROM ai_config WHERE id = 1",
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
-        let nonce: Option<String> = row.get("key_nonce");
-        let cipher: Option<String> = row.get("key_cipher");
-        let api_key = match (nonce, cipher) {
-            (Some(nonce), Some(cipher)) if !nonce.is_empty() && !cipher.is_empty() => {
-                let plain = crypto::open(&self.key, &nonce, &cipher)?;
-                String::from_utf8(plain).map_err(|_| StoreError::Bad("key encoding".into()))?
-            }
-            _ => String::new(),
-        };
-        Ok(Some(AiSecret {
-            provider: row.get("provider"),
-            model: row.get("model"),
-            base_url: row.get::<Option<String>, _>("base_url").unwrap_or_default(),
-            api_key,
-        }))
     }
 
     pub async fn sync_service(
@@ -2005,14 +1927,7 @@ impl Store {
     }
 
     pub async fn user_for_token(&self, token: &str) -> Result<User, StoreError> {
-        let hash = crypto::sha256_hex(token.as_bytes());
-        let row = sqlx::query("SELECT user_id FROM mcp_tokens WHERE token_hash = ?")
-            .bind(hash)
-            .fetch_optional(&self.pool)
-            .await?
-            .ok_or(StoreError::NotFound)?;
-        let user_id: String = row.get("user_id");
-        self.get_user(&user_id).await
+        self.resolve_api_token(token).await
     }
 
     pub async fn purge_events(&self, retention_days: i64) -> Result<u64, StoreError> {
@@ -2035,11 +1950,11 @@ impl Store {
     }
 }
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     Utc::now().to_rfc3339()
 }
 
-fn normalize_email(email: &str) -> Result<String, StoreError> {
+pub(crate) fn normalize_email(email: &str) -> Result<String, StoreError> {
     let email = email.trim().to_lowercase();
     let Some((name, domain)) = email.split_once('@') else {
         return Err(StoreError::Bad("email is not valid".into()));
@@ -2050,7 +1965,7 @@ fn normalize_email(email: &str) -> Result<String, StoreError> {
     Ok(email)
 }
 
-fn clean_name(name: &str) -> Result<String, StoreError> {
+pub(crate) fn clean_name(name: &str) -> Result<String, StoreError> {
     let name = name.trim();
     if name.is_empty() || name.len() > 128 {
         return Err(StoreError::Bad("name is required".into()));
@@ -2058,7 +1973,7 @@ fn clean_name(name: &str) -> Result<String, StoreError> {
     Ok(name.to_string())
 }
 
-fn check_password(password: &str) -> Result<(), StoreError> {
+pub(crate) fn check_password(password: &str) -> Result<(), StoreError> {
     if password.len() < 8 || password.len() > 200 {
         return Err(StoreError::Bad("password must be 8 to 200 characters".into()));
     }
@@ -2094,7 +2009,7 @@ async fn insert_user(
     })
 }
 
-fn user_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<User, StoreError> {
+pub(crate) fn user_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<User, StoreError> {
     let caps_text: String = row.get("capabilities");
     Ok(User {
         id: row.get("id"),

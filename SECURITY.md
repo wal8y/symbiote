@@ -27,10 +27,12 @@ Security fixes are made on `main` and included in the next release.
 
 Symbiote handles security-sensitive traffic. Treat these as secrets:
 
-- `JWT_SECRET` and `data/.jwt-secret`
-- `data/.master-key`, which encrypts stored AI provider keys
-- `SYMBIOTE_INGEST_KEY`, `SYMBIOTE_CORE_TOKEN`, and MCP tokens
-- the SQLite databases under `data/`
+- `JWT_SECRET` and `.jwt-secret` in the data folder
+- `.master-key` in the data folder, which encrypts stored AI provider keys and
+  other secrets
+- `SYMBIOTE_INGEST_KEY`, MCP tokens, node tokens, and one-time dashboard links
+- the SQLite database `symbiote.db` in the data folder
+- `symbiote.toml` and `state.json` in the configuration folder
 
 Set `SYMBIOTE_ENV=production` in production, put the console behind TLS, and
 enable `trust_proxy` only behind a load balancer you control.

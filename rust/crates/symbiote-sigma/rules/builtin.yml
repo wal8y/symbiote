@@ -1,0 +1,940 @@
+title: Common Web Vulnerability Scanner User Agent
+id: 9022666a-b927-51ac-b3d4-bfc7faf46294
+status: experimental
+description: Flags requests whose User-Agent names a well known automated vulnerability or discovery scanner.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.reconnaissance
+    - attack.t1595.002
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-user-agent|contains:
+            - 'sqlmap'
+            - 'nikto'
+            - 'nuclei'
+            - 'acunetix'
+            - 'netsparker'
+            - 'wpscan'
+            - 'dirbuster'
+            - 'gobuster'
+            - 'feroxbuster'
+            - 'ffuf'
+            - 'masscan'
+            - 'zgrab'
+            - 'nmap scripting engine'
+            - 'openvas'
+            - 'whatweb'
+            - 'jaeles'
+            - 'arachni'
+            - 'commix'
+    condition: selection
+falsepositives:
+    - Authorized penetration tests
+level: medium
+---
+title: SQL Injection Keywords In Request
+id: 95570ff1-6dbd-5473-bb6b-2636f5d3db88
+status: experimental
+description: Looks for classic SQL injection fragments such as UNION SELECT, stacked sleeps and tautologies in the request target.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-query|contains:
+            - 'union select'
+            - 'union all select'
+            - 'union%20select'
+            - 'union+select'
+            - 'union%20all%20select'
+            - "' or '1'='1"
+            - '%27%20or%20%271%27%3d%271'
+            - 'sleep(5)'
+            - 'pg_sleep('
+            - 'waitfor delay'
+            - 'benchmark(1000'
+            - 'information_schema.'
+            - 'extractvalue('
+            - 'updatexml('
+    condition: selection
+falsepositives:
+    - Search pages that echo SQL text
+level: high
+---
+title: Path Traversal Sequences
+id: 0330ce48-1c2d-5a07-95cc-f533d6109526
+status: experimental
+description: Detects directory traversal attempts that climb out of the web root, raw or URL encoded.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+    - attack.discovery
+    - attack.t1083
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-query|contains:
+            - '../../'
+            - '..%2f'
+            - '%2e%2e/'
+            - '%2e%2e%2f'
+            - '..%5c'
+            - '%252e%252e'
+            - '..\\'
+    condition: selection
+falsepositives:
+    - Badly written client applications
+level: high
+---
+title: Sensitive Unix File Requested
+id: a71e481c-2908-5294-90b3-27608fca9d5b
+status: experimental
+description: Detects attempts to read well known Unix system files through the web application.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.credential-access
+    - attack.t1003.008
+    - attack.initial-access
+    - attack.t1190
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-query|contains:
+            - '/etc/passwd'
+            - '/etc/shadow'
+            - '/proc/self/environ'
+            - '/etc/hosts'
+            - 'etc%2fpasswd'
+            - '/root/.ssh/'
+    condition: selection
+falsepositives:
+    - Documentation sites about Linux
+level: high
+---
+title: Log4Shell JNDI Lookup
+id: b99aa422-e9b1-5dc5-89a9-4dc1d7f57674
+status: experimental
+description: Detects JNDI lookup strings used to exploit Log4j (CVE-2021-44228) in the request target, user agent, referer or headers.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+    - cve.2021-44228
+logsource:
+    category: webserver
+detection:
+    selection_uri:
+        cs-uri-query|contains:
+            - '${jndi:'
+            - '%24%7bjndi'
+            - '${${'
+            - '${lower:'
+            - '${env:'
+    selection_headers:
+        cs-headers|contains:
+            - '${jndi:'
+            - '${${'
+            - '${lower:j'
+    selection_ua:
+        cs-user-agent|contains: '${jndi:'
+    condition: 1 of selection_*
+falsepositives:
+    - Unlikely
+level: critical
+---
+title: Spring4Shell Class Loader Manipulation
+id: b2fae1b4-3e2d-5abc-a518-7ad55df96475
+status: experimental
+description: Detects parameters that walk the Spring class loader (CVE-2022-22965).
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+    - cve.2022-22965
+logsource:
+    category: webserver
+detection:
+    selection_query:
+        cs-uri-query|contains:
+            - 'class.module.classLoader'
+            - 'class%2emodule%2eclassLoader'
+    selection_body:
+        cs-body|contains: 'class.module.classLoader'
+    condition: 1 of selection_*
+falsepositives:
+    - Unlikely
+level: critical
+---
+title: Shellshock Function Definition In Headers
+id: 47f9417c-d051-523d-a0f6-f4da8ef131fc
+status: experimental
+description: Detects the bash function definition pattern used by Shellshock (CVE-2014-6271).
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+    - cve.2014-6271
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-headers|contains:
+            - '() {'
+            - '(){'
+    condition: selection
+falsepositives:
+    - Unlikely
+level: critical
+---
+title: Cross Site Scripting Probe
+id: 0a5fb934-2d90-5c5d-b5bd-ea739a44fa42
+status: experimental
+description: Detects script tags, javascript URLs and inline event handlers in the request target.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1189
+    - attack.execution
+    - attack.t1059.007
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-query|contains:
+            - '<script'
+            - '%3cscript'
+            - 'javascript:'
+            - 'onerror='
+            - 'onload='
+            - '<svg/onload'
+            - '%3csvg'
+            - 'document.cookie'
+            - 'alert('
+    condition: selection
+falsepositives:
+    - Applications that pass HTML in query strings
+level: medium
+---
+title: OS Command Injection Characters
+id: 00679162-6980-5107-b87e-e19542160c16
+status: experimental
+description: Detects shell metacharacters followed by common reconnaissance commands.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.execution
+    - attack.t1059.004
+    - attack.initial-access
+    - attack.t1190
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-query|contains:
+            - ';cat /etc'
+            - '|cat /etc'
+            - ';id;'
+            - '|id|'
+            - '$(id)'
+            - '`id`'
+            - ';uname -a'
+            - '%3bid%3b'
+            - ';wget http'
+            - ';curl http'
+            - '|nc -e'
+            - 'bash -i >& /dev/tcp'
+    condition: selection
+falsepositives:
+    - Unlikely
+level: high
+---
+title: PHP Wrapper Or Remote Include
+id: 55a75923-b6f7-5032-85b7-74b43cbb93d8
+status: experimental
+description: Detects PHP stream wrappers and remote file inclusion attempts.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-query|contains:
+            - 'php://filter'
+            - 'php://input'
+            - 'data://text/plain;base64'
+            - 'expect://'
+            - 'zip://'
+            - 'phar://'
+            - '=http://'
+            - '=https://'
+    filter_redirects:
+        cs-uri-stem|contains:
+            - '/login'
+            - '/oauth'
+            - '/callback'
+            - '/sso'
+    condition: selection and not filter_redirects
+falsepositives:
+    - Redirect parameters that legitimately carry URLs
+level: high
+---
+title: Server Side Request Forgery To Cloud Metadata
+id: 8e154f44-61f6-5321-b75f-117b750fa98e
+status: experimental
+description: Detects request parameters that point at cloud instance metadata endpoints.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.credential-access
+    - attack.t1552.005
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-query|contains:
+            - '169.254.169.254'
+            - 'metadata.google.internal'
+            - '100.100.100.200'
+            - 'fd00:ec2::254'
+            - '%31%36%39%2e%32%35%34'
+    condition: selection
+falsepositives:
+    - Unlikely
+level: high
+---
+title: Git Or SVN Metadata Requested
+id: 4cd2e52b-7cab-5ef4-879b-d8ad257670b0
+status: experimental
+description: Detects attempts to download version control metadata left in the web root.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.discovery
+    - attack.t1083
+    - attack.credential-access
+    - attack.t1552.001
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-stem|contains:
+            - '/.git/'
+            - '/.svn/'
+            - '/.hg/'
+            - '/.bzr/'
+    condition: selection
+falsepositives:
+    - Developers testing deployments
+level: medium
+---
+title: Environment Or Config Secrets File Requested
+id: b8161acf-2a7b-5de3-880e-a85616631426
+status: experimental
+description: Detects requests for dotenv files, credentials and configuration backups.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.credential-access
+    - attack.t1552.001
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-stem|endswith:
+            - '/.env'
+            - '/.env.local'
+            - '/.env.production'
+            - '/wp-config.php.bak'
+            - '/config.php.bak'
+            - '/.aws/credentials'
+            - '/.npmrc'
+            - '/.htpasswd'
+            - '/web.config'
+            - '/id_rsa'
+            - '/.DS_Store'
+    condition: selection
+falsepositives:
+    - Unlikely
+level: high
+---
+title: Database Dump Or Backup Archive Requested
+id: a95d0db8-20c6-53ec-9c61-62dbfca4eee4
+status: experimental
+description: Detects guesses for database dumps and site backup archives.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.collection
+    - attack.t1213
+    - attack.discovery
+    - attack.t1083
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-stem|endswith:
+            - '.sql'
+            - '.sql.gz'
+            - '.bak'
+            - '.backup'
+            - '/backup.zip'
+            - '/backup.tar.gz'
+            - '/site.tar.gz'
+            - '/db.sqlite'
+            - '.swp'
+    condition: selection
+falsepositives:
+    - Sites that publish SQL files
+level: medium
+---
+title: WordPress Login Or XML-RPC Probing
+id: dced4036-4503-5204-8412-ffa8ef5c2a6c
+status: experimental
+description: Detects requests to WordPress authentication and XML-RPC endpoints, common targets for credential stuffing.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.credential-access
+    - attack.t1110.001
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-stem|endswith:
+            - '/wp-login.php'
+            - '/xmlrpc.php'
+            - '/wp-admin/install.php'
+    condition: selection
+falsepositives:
+    - Real WordPress sites
+level: low
+---
+title: Web Shell Style Command Parameter
+id: b3051a02-e730-5327-ade0-b7ac284f6eac
+status: experimental
+description: Detects requests to script files carrying a command parameter, typical for web shells.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.persistence
+    - attack.t1505.003
+logsource:
+    category: webserver
+detection:
+    selection_ext:
+        cs-uri-stem|endswith:
+            - '.php'
+            - '.jsp'
+            - '.aspx'
+            - '.asp'
+            - '.cgi'
+    selection_param:
+        c-uri-query|startswith:
+            - 'cmd='
+            - 'exec='
+            - 'command='
+            - 'c=whoami'
+            - 'shell='
+    condition: all of selection_*
+falsepositives:
+    - Admin tools that run commands by design
+level: high
+---
+title: Uploaded Script File Name
+id: 9136d9cf-5773-5128-96f6-a362b80525f3
+status: experimental
+description: Detects multipart uploads whose file name ends in an executable server side extension.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.persistence
+    - attack.t1505.003
+logsource:
+    category: webserver
+detection:
+    selection_type:
+        cs-content-type|startswith: 'multipart/'
+    selection_name:
+        cs-body|re|i: 'filename="?[^"\r\n]*\.(php[0-9]?|phtml|jspx?|aspx?|cgi|pl)\b'
+    condition: all of selection_*
+falsepositives:
+    - Code hosting applications
+level: high
+---
+title: Server Side Template Injection Probe
+id: 67594a45-8670-591e-b70c-2ffadc637ba7
+status: experimental
+description: Detects arithmetic template expressions used to probe for template injection.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-query|contains:
+            - '{{7*7}}'
+            - '%7b%7b7*7%7d%7d'
+            - '${7*7}'
+            - '<%= 7*7 %>'
+            - '{{config'
+            - '__class__.__mro__'
+            - '{{self._TemplateReference'
+    condition: selection
+falsepositives:
+    - Unlikely
+level: medium
+---
+title: XML External Entity Declaration
+id: 7f3600af-7b5b-53a6-99b8-f134f6cb0847
+status: experimental
+description: Detects XML bodies that declare external entities.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-body|contains|all:
+            - '<!ENTITY'
+            - 'SYSTEM'
+    condition: selection
+falsepositives:
+    - XML editors that legitimately post DTDs
+level: high
+---
+title: Java Deserialization Gadget Marker
+id: 2d738425-11c2-5d7c-bcdd-04ccc853d308
+status: experimental
+description: Detects base64 serialized Java objects and well known gadget class names.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+    - attack.execution
+    - attack.t1059
+logsource:
+    category: webserver
+detection:
+    selection:
+        - cs-body|contains:
+            - 'rO0AB'
+            - 'org.apache.commons.collections.functors'
+            - 'ysoserial'
+        - cs-cookie|contains: 'rO0AB'
+    condition: selection
+falsepositives:
+    - Java applications that pass serialized objects (should be fixed)
+level: high
+---
+title: Exposed Admin Or Debug Interface Probe
+id: 3a626235-e111-53ea-b22f-00da38589c1c
+status: experimental
+description: Detects requests for framework debug and management endpoints that should never be public.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.discovery
+    - attack.t1046
+    - attack.initial-access
+    - attack.t1190
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-stem|startswith:
+            - '/actuator'
+            - '/server-status'
+            - '/phpmyadmin'
+            - '/phpinfo.php'
+            - '/_profiler'
+            - '/telescope'
+            - '/console'
+            - '/jmx-console'
+            - '/manager/html'
+            - '/solr/admin'
+            - '/_ignition/execute-solution'
+            - '/debug/pprof'
+    condition: selection
+falsepositives:
+    - Operators checking their own endpoints
+level: medium
+---
+title: Suspicious HTTP Method
+id: de526546-f7ca-5abc-8d00-043313136d8b
+status: experimental
+description: Detects HTTP methods that ordinary browsers and API clients do not send.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.reconnaissance
+    - attack.t1595
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-method:
+            - 'TRACE'
+            - 'TRACK'
+            - 'DEBUG'
+            - 'PROPFIND'
+            - 'CONNECT'
+    condition: selection
+falsepositives:
+    - WebDAV clients
+level: low
+---
+title: Scripting Library User Agent On Login
+id: ac6f4957-81c9-5ce3-a957-ed8397b1034a
+status: experimental
+description: Detects login requests sent by command line HTTP libraries, a hint of credential stuffing.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.credential-access
+    - attack.t1110.004
+logsource:
+    category: webserver
+detection:
+    selection_ua:
+        cs-user-agent|startswith:
+            - 'python-requests'
+            - 'curl/'
+            - 'Go-http-client'
+            - 'Wget/'
+            - 'okhttp'
+            - 'python-urllib'
+            - 'libwww-perl'
+            - 'aiohttp'
+    selection_path:
+        cs-uri-stem|contains:
+            - 'login'
+            - 'signin'
+            - '/auth'
+            - '/session'
+            - '/token'
+    selection_method:
+        cs-method: 'POST'
+    condition: all of selection_*
+falsepositives:
+    - Monitoring and integration scripts
+level: medium
+---
+title: Empty Or Missing User Agent
+id: 166f8d25-121f-57a1-ad66-bccddcd03231
+status: experimental
+description: Detects requests without a User-Agent header, common for crude scripts and exploit tools.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.reconnaissance
+    - attack.t1595
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-user-agent:
+            - null
+            - ''
+            - '-'
+    condition: selection
+falsepositives:
+    - Health checks and some IoT clients
+level: informational
+---
+title: Encoded PowerShell Or Bash Payload In Request
+id: 03ebb74b-b525-5ea7-a92b-202beb559b2c
+status: experimental
+description: Detects base64 encoded shell launchers smuggled in request parameters or bodies.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.execution
+    - attack.t1059
+    - attack.defense-evasion
+    - attack.t1027
+logsource:
+    category: webserver
+detection:
+    selection_uri:
+        cs-uri-query|base64offset|contains:
+            - '/bin/bash'
+            - '/bin/sh -c'
+            - 'powershell'
+    selection_body:
+        cs-body|base64offset|contains:
+            - '/bin/bash'
+            - 'powershell'
+    selection_flag:
+        cs-uri-query|windash|contains: '-encodedcommand'
+    condition: 1 of selection_*
+falsepositives:
+    - Unlikely
+level: high
+---
+title: Exploited Path Probe For Known Appliances
+id: 59987ec7-9706-5635-94b4-d7a354c216fe
+status: experimental
+description: Detects paths used by mass exploitation of well known appliance and CMS vulnerabilities.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-stem|contains:
+            - '/vpns/cfg/smb.conf'
+            - '/remote/fgt_lang'
+            - '/dana-na/../dana/'
+            - '/cgi-bin/.%2e/'
+            - '/boaform/admin/formLogin'
+            - '/HNAP1'
+            - '/GponForm/diag_Form'
+            - '/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php'
+            - '/mgmt/tm/util/bash'
+            - '/owa/auth/x.js'
+            - '/autodiscover/autodiscover.json'
+            - '/wls-wsat/CoordinatorPortType'
+    condition: selection
+falsepositives:
+    - Unlikely
+level: high
+---
+title: Request Smuggling Or CRLF Injection
+id: 7c2aea33-266c-53f5-bcae-3c0c587038f2
+status: experimental
+description: Detects encoded carriage return and line feed sequences used for header injection and response splitting.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-query|contains:
+            - '%0d%0a'
+            - '%0D%0A'
+            - '%0aSet-Cookie'
+            - '%0d%0aLocation'
+    condition: selection
+falsepositives:
+    - Unlikely
+level: medium
+---
+title: NoSQL Injection Operators
+id: e55c3144-bfaa-51c4-9ea0-7e8a05a1d6d7
+status: experimental
+description: Detects MongoDB query operators injected through parameters or JSON bodies.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1190
+logsource:
+    category: webserver
+detection:
+    selection_query:
+        c-uri-query|contains:
+            - '[$ne]'
+            - '[$gt]'
+            - '[$regex]'
+            - '%5b%24ne%5d'
+            - '[$where]'
+    selection_body:
+        cs-body|re: '"\$(ne|gt|where|regex|nin)"\s*:'
+    condition: 1 of selection_*
+falsepositives:
+    - APIs that accept Mongo style filters by design
+level: medium
+---
+title: Forbidden Response On Admin Path
+id: eff23422-f02c-570e-a5ed-009fda9240a8
+status: experimental
+description: Flags requests that the upstream answered with 401 or 403 on an admin path; evaluated after the response.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.credential-access
+    - attack.t1110
+logsource:
+    category: webserver
+detection:
+    selection:
+        sc-status:
+            - 401
+            - 403
+        cs-uri-stem|contains: '/admin'
+    condition: selection
+falsepositives:
+    - Users who forgot their password
+level: low
+---
+title: Open Redirect Probe
+id: e069eb41-eded-5c06-8ea2-ae12ff4db506
+status: experimental
+description: Detects redirect parameters pointing at protocol relative or encoded external locations.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1566.002
+logsource:
+    category: webserver
+detection:
+    selection:
+        c-uri-query|contains:
+            - 'redirect=//'
+            - 'url=//'
+            - 'next=//'
+            - 'return=%2f%2f'
+            - 'redirect_uri=https%3a%2f%2f'
+            - 'continue=//'
+    condition: selection
+falsepositives:
+    - Applications that redirect across their own domains
+level: low
+---
+title: SSH Login From Invalid User
+id: bfc33e52-fbc0-5bb5-ba74-52ffe56fd79f
+status: experimental
+description: Detects SSH attempts against accounts that do not exist, a sign of dictionary attacks.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.credential-access
+    - attack.t1110.001
+logsource:
+    product: linux
+    service: sshd
+detection:
+    keywords:
+        - 'Invalid user'
+        - 'invalid user'
+    condition: keywords
+falsepositives:
+    - Typos by administrators
+level: low
+---
+title: Root Login Accepted Over SSH
+id: 7c15d3d1-38bf-58bb-886d-908c3c2a694c
+status: experimental
+description: Detects a successful SSH login as root.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.initial-access
+    - attack.t1078.003
+logsource:
+    product: linux
+    service: sshd
+detection:
+    selection:
+        auth_result: success
+        user: root
+    condition: selection
+falsepositives:
+    - Administrators who still log in as root
+level: medium
+---
+title: Sudo Or Su Authentication Failure
+id: 39366d9e-c6f1-585c-a814-09f07980afdf
+status: experimental
+description: Detects failed privilege escalation through sudo or su.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.privilege-escalation
+    - attack.t1548.003
+logsource:
+    product: linux
+    service: auth
+detection:
+    selection_prog:
+        process:
+            - 'sudo'
+            - 'su'
+    selection_text:
+        message|contains:
+            - 'authentication failure'
+            - 'incorrect password attempt'
+            - 'NOT in sudoers'
+    condition: all of selection_*
+falsepositives:
+    - Users mistyping their password
+level: medium
+---
+title: Honeypot Trap Followed By Exploit Attempt
+id: 4991cdfd-e615-5d07-a116-abbd86039d11
+status: experimental
+description: Raises a dedicated alert when Symbiote reports a critical honeypot or honeytoken event.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.reconnaissance
+    - attack.t1595
+    - attack.credential-access
+    - attack.t1552
+logsource:
+    product: symbiote
+detection:
+    selection:
+        rule:
+            - 'honeypot'
+            - 'honeytoken'
+        severity: 'critical'
+    condition: selection
+falsepositives:
+    - Security staff testing the traps
+level: high
+---
+title: AI Agent Or Bot Trapped In Arcade
+id: 422193a1-182f-53b4-9869-84a71a8631ea
+status: experimental
+description: Detects arcade trap sessions where Symbiote judged the player to be an automated agent.
+author: Symbiote
+date: 2026-12-18
+tags:
+    - attack.reconnaissance
+    - attack.t1595
+logsource:
+    product: symbiote
+detection:
+    selection:
+        event_type: 'arcade'
+        message|contains:
+            - 'agent'
+            - 'bot'
+    condition: selection
+falsepositives:
+    - Unlikely
+level: medium

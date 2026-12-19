@@ -146,6 +146,9 @@ async fn send(
     let mut builder = Request::builder().method(method).uri(uri);
     if let Some(cookie) = cookie {
         builder = builder.header("cookie", cookie);
+        if let Some(csrf) = cookie.split("; ").find_map(|part| part.strip_prefix("symbiote_csrf=")) {
+            builder = builder.header("x-csrf-token", csrf);
+        }
     }
     if method != "GET" {
         builder = builder.header("content-type", "application/json");
@@ -155,11 +158,14 @@ async fn send(
         .unwrap();
     let response = app.clone().oneshot(request).await.unwrap();
     let status = response.status();
-    let cookie = response
+    let jar: Vec<String> = response
         .headers()
-        .get("set-cookie")
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.split(';').next().unwrap_or(value).to_string());
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .map(|value| value.split(';').next().unwrap_or(value).to_string())
+        .collect();
+    let cookie = if jar.is_empty() { None } else { Some(jar.join("; ")) };
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let parsed = serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null);
     (status, parsed, cookie)

@@ -10,11 +10,13 @@
         { id: 'nav-globe', section: 'globe', icon: 'globe-americas', label: 'Global Traffic' },
         { id: 'nav-alerts', section: 'alerts', icon: 'bell', label: 'Alert Queue', badge: 'alertBadge' },
         { id: 'nav-incidents', section: 'incidents', icon: 'file-medical', label: 'Incidents' },
+        { id: 'nav-playbooks', section: 'playbooks', icon: 'bolt', label: 'Playbooks', badge: 'playbookBadge' },
         { id: 'nav-hunt', section: 'hunt', icon: 'crosshairs', label: 'Threat Hunt' },
         { id: 'nav-requests', section: 'requests', icon: 'microscope', label: 'Request Inspector' },
         { id: 'nav-defense', section: 'defense', icon: 'shield-halved', label: 'Active Defense' },
         { id: 'nav-infra', section: 'infra', icon: 'server', label: 'Infrastructure' },
-        { id: 'nav-mitre', section: 'mitre', icon: 'sitemap', label: 'MITRE ATT&CK' }
+        { id: 'nav-mitre', section: 'mitre', icon: 'sitemap', label: 'MITRE ATT&CK' },
+        { id: 'nav-detections', section: 'detections', icon: 'radar', label: 'Detections' }
       ]
     },
     {
@@ -36,6 +38,7 @@
         { id: 'nav-policies', section: 'policies', icon: 'sliders', label: 'Policies' },
         { id: 'nav-integrations', section: 'integrations', icon: 'plug', label: 'Integrations' },
         { id: 'nav-audit', section: 'audit', icon: 'clipboard-list', label: 'Audit Trail' },
+        { id: 'nav-reports', section: 'reports', icon: 'square-poll-vertical', label: 'Reports' },
         { id: 'nav-settings', section: 'settings', icon: 'sliders', label: 'Settings' },
         { id: 'nav-users', section: 'users', icon: 'users-cog', label: 'Team', hidden: true }
       ]

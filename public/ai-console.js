@@ -20,6 +20,7 @@ function esc(s) {
 }
 
 let logsLiveSSE = null;
+let logsRefreshQueued = false;
 let providerMeta = [];
 let selectedLogId = null;
 let configs = [];
@@ -557,6 +558,7 @@ async function refreshAll() {
   await loadAiConfigs();
   await Promise.all([loadUsage(), loadAgents()]);
   updateAiStatusBadge();
+  window.SymbioteAssistant?.refreshProvider?.();
 }
 
 async function loadAiSettings() {
@@ -577,7 +579,7 @@ function renderLogRow(log) {
       <span class="mono">${esc(log.method)}</span>
       <span class="mono" style="overflow:hidden;text-overflow:ellipsis">${esc(log.path)}</span>
       <span class="mono" style="color:${log.statusCode>=400?'var(--red)':'var(--green)'}">${log.statusCode}</span>
-      <span class="ai-log-risk ${riskCls}">${esc(risk)}</span>
+      <span class="ai-log-risk ${esc(riskCls)}">${esc(risk)}</span>
       <span class="mono" style="font-size:10px">${new Date(log.timestamp).toLocaleTimeString()}</span>
     </div>
   `;
@@ -588,18 +590,16 @@ function showLogAiPanel(log) {
   if (!box) return;
   selectedLogId = log.id;
 
-  if (log.aiStatus === 'queued') {
-    box.innerHTML = '<p><i class="fas fa-spinner fa-spin"></i> AI analysis queued...</p>';
-    return;
-  }
-
   if (!log.aiAnalysis) {
+    const note = log.aiStatus === 'queued'
+      ? '<i class="fas fa-spinner fa-spin"></i> Queued for live AI analysis.'
+      : 'No AI analysis yet.';
     box.innerHTML = `
-      <p style="font-size:12px;color:var(--text-dim)">No AI analysis yet.</p>
-      <button class="btn-sm btn-accent" style="margin-top:10px" onclick="analyzeLogNow('${log.id}')">
+      <p style="font-size:12px;color:var(--text-dim)">${note}</p>
+      <button class="btn-sm btn-accent" style="margin-top:10px" data-log-act="analyze" data-id="${esc(log.id)}">
         <i class="fas fa-robot"></i> Analyze now
       </button>
-      <button class="btn-sm" style="margin-top:6px" onclick="streamLogAi('${log.id}')">
+      <button class="btn-sm" style="margin-top:6px" data-log-act="stream" data-id="${esc(log.id)}">
         <i class="fas fa-stream"></i> Stream live
       </button>`;
     return;
@@ -609,10 +609,10 @@ function showLogAiPanel(log) {
   box.innerHTML = `
     <div class="ai-insight-box">
       <span class="badge">${esc(a.provider || 'ai')}</span>
-      <span class="ai-log-risk ${a.riskLevel}">${esc(a.riskLevel)} risk</span>
+      <span class="ai-log-risk ${esc(a.riskLevel)}">${esc(a.riskLevel)} risk</span>
       <p style="margin-top:10px">${esc(a.summary || a.explanation || '')}</p>
-      ${(a.threatTypes || []).length ? `<p><strong>Threats:</strong> ${a.threatTypes.join(', ')}</p>` : ''}
-      ${(a.mitreTechniques || []).length ? `<p class="mono" style="font-size:11px">MITRE: ${a.mitreTechniques.join(', ')}</p>` : ''}
+      ${(a.threatTypes || []).length ? `<p><strong>Threats:</strong> ${esc(a.threatTypes.join(', '))}</p>` : ''}
+      ${(a.mitreTechniques || []).length ? `<p class="mono" style="font-size:11px">MITRE: ${esc(a.mitreTechniques.join(', '))}</p>` : ''}
       ${(a.recommendedActions || []).length ? `<ul>${a.recommendedActions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     </div>`;
 }
@@ -633,7 +633,6 @@ window.analyzeLogNow = async (id) => {
 window.streamLogAi = async (id) => {
   const box = document.getElementById('logAiContent');
   box.textContent = '';
-  const es = new EventSource(`${API}/logger/logs/${id}/analyze?stream=true`);
   box.textContent = 'Starting stream...\n';
   try {
     const res = await fetch(`${API}/logger/logs/${id}/analyze?stream=true`, {
@@ -642,17 +641,30 @@ window.streamLogAi = async (id) => {
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
     });
+    if (!res.ok || !res.body) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || res.statusText);
+    }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
+    let buffer = '';
+    let started = false;
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      const chunk = decoder.decode(value);
-      for (const line of chunk.split('\n')) {
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
         if (!line.startsWith('data: ')) continue;
         try {
           const d = JSON.parse(line.slice(6));
-          if (d.chunk) box.textContent += d.chunk;
+          if (d.chunk) {
+            if (!started) { box.textContent = ''; started = true; }
+            box.textContent += d.chunk;
+          } else if (d.type === 'error') {
+            box.textContent = `Error: ${d.error}. Use "Analyze now" instead.`;
+          }
         } catch (_) {}
       }
     }
@@ -696,8 +708,9 @@ function startLogsLiveSSE() {
     try {
       const msg = JSON.parse(e.data);
       if (msg.type === 'log' || msg.type === 'ai') {
-        if (window.currentPage === 'logs' || (typeof currentPage !== 'undefined' && currentPage === 'logs')) {
-          window.loadLogsEnhanced?.();
+        if (document.getElementById('page-logs')?.classList.contains('active') && !logsRefreshQueued) {
+          logsRefreshQueued = true;
+          setTimeout(() => { logsRefreshQueued = false; window.loadLogsEnhanced?.(); }, 800);
         }
         if (msg.type === 'ai' && msg.log?.id === selectedLogId) {
           showLogAiPanel(msg.log);
@@ -706,11 +719,23 @@ function startLogsLiveSSE() {
     } catch (_) {}
   };
 
+  logsLiveSSE.onopen = () => {
+    const badge = document.getElementById('liveAiBadge');
+    if (badge) badge.innerHTML = '<i class="fas fa-circle" style="color:var(--green)"></i> Live AI';
+  };
+
   logsLiveSSE.onerror = () => {
     const badge = document.getElementById('liveAiBadge');
     if (badge) badge.innerHTML = '<i class="fas fa-circle" style="color:var(--orange)"></i> Reconnecting';
   };
 }
+
+document.getElementById('logAiContent')?.addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-log-act]');
+  if (!btn) return;
+  if (btn.dataset.logAct === 'stream') window.streamLogAi(btn.dataset.id);
+  else window.analyzeLogNow(btn.dataset.id);
+});
 
 document.getElementById('analyzeBatchBtn')?.addEventListener('click', async () => {
   const btn = document.getElementById('analyzeBatchBtn');

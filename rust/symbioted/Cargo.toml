@@ -11,28 +11,51 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 axum = "0.8"
 flate2 = "1"
+crossterm = "0.28"
+cron = "0.15"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 hex = "0.4"
+hmac = "0.12"
 http = "1"
 http-body-util = "0.1"
 jsonwebtoken = "9"
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots", "builder", "hostname"] }
+mongodb = "3"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha1 = "0.10"
 sha2 = "0.10"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "mysql", "tls-rustls-ring-webpki"] }
 symbiote-ai = { path = "../crates/symbiote-ai" }
+symbiote-behavior = { path = "../crates/symbiote-behavior" }
 symbiote-core = { path = "../crates/symbiote-core" }
 symbiote-cve = { path = "../crates/symbiote-cve" }
 symbiote-mcp = { path = "../crates/symbiote-mcp" }
 symbiote-intel = { path = "../crates/symbiote-intel" }
 symbiote-host = { path = "../crates/symbiote-host" }
+symbiote-sigma = { path = "../crates/symbiote-sigma" }
 symbiote-store = { path = "../crates/symbiote-store" }
 tokio = { version = "1", features = ["full"] }
+toml = "0.8"
+tokio-stream = { version = "0.1", features = ["sync"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+chrono-tz = "0.10"
+uuid = { version = "1", features = ["v4"] }
+webpki-roots = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

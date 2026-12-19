@@ -53,8 +53,12 @@ impl ProcWatch {
     pub fn scan(&mut self, snap: &Snapshot, now: u64) -> Vec<Detection> {
         let mut out = Vec::new();
         let mut alive = HashSet::new();
+        let own = std::process::id();
         for p in &snap.processes {
             alive.insert(p.pid);
+            if p.pid == own {
+                continue;
+            }
             let name = p.name.to_lowercase();
             let exe = p.exe.clone().unwrap_or_default();
             let exe_base = exe.rsplit('/').next().unwrap_or("").to_lowercase();
@@ -186,15 +190,20 @@ impl HostWatch {
     }
 
     pub fn scan_auth(&mut self, now: u64) -> Vec<Detection> {
+        self.scan_auth_lines(now).0
+    }
+
+    pub fn scan_auth_lines(&mut self, now: u64) -> (Vec<Detection>, Vec<String>) {
         let mut out = Vec::new();
-        for line in self.auth.poll() {
-            if let Some(event) = parse_auth_line(&line) {
+        let lines = self.auth.poll();
+        for line in &lines {
+            if let Some(event) = parse_auth_line(line) {
                 if let Some(hit) = self.brute.observe(&event, now) {
                     out.push(hit);
                 }
             }
         }
-        out
+        (out, lines)
     }
 
     pub fn scan_integrity(&mut self, now: u64) -> Vec<Detection> {

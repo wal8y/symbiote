@@ -90,6 +90,15 @@ impl HostHub {
         now_ms().saturating_sub(self.watched_at.load(Ordering::Relaxed)) < 10_000
     }
 
+    pub(crate) fn local_vitals(&self) -> (Option<Arc<Snapshot>>, Vec<HistoryPoint>, Option<WatchStatus>, u64, bool) {
+        self.touch();
+        let enabled = self.enabled.load(Ordering::Relaxed);
+        match self.local.lock() {
+            Ok(view) => (view.snap.clone(), view.history.iter().cloned().collect(), view.status.clone(), view.last_seen, enabled),
+            Err(_) => (None, Vec::new(), None, 0, enabled),
+        }
+    }
+
     fn local_service(&self) -> String {
         let name = self.local.lock().map(|v| v.name.clone()).unwrap_or_default();
         format!("host:{}", if name.is_empty() { "local".into() } else { name })
@@ -119,6 +128,7 @@ fn now_secs() -> u64 {
 enum Msg {
     Detections(String, Vec<Detection>),
     Baseline(BTreeMap<String, String>),
+    AuthLines(Vec<String>),
 }
 
 async fn record(store: &Store, hub: &HostHub, service: &str, detections: Vec<Detection>) {
@@ -142,6 +152,7 @@ pub fn spawn(state: AppState) {
     let (tx, mut rx) = mpsc::unbounded_channel::<Msg>();
     let store = state.store.clone();
     let hub = state.host.clone();
+    let detections = state.clone();
     tokio::spawn(async move {
         let seed: BTreeMap<String, String> = match store.setting(INTEGRITY_SETTING).await {
             Ok(Some(text)) => serde_json::from_str(&text).unwrap_or_default(),
@@ -155,6 +166,7 @@ pub fn spawn(state: AppState) {
         while let Some(msg) = rx.recv().await {
             match msg {
                 Msg::Detections(service, list) => record(&store, &hub, &service, list).await,
+                Msg::AuthLines(lines) => crate::detections::auth_lines(&detections, lines),
                 Msg::Baseline(map) => {
                     if let Ok(text) = serde_json::to_string(&map) {
                         let _ = store.set_setting(INTEGRITY_SETTING, &text).await;
@@ -183,7 +195,11 @@ fn sample_loop(hub: Arc<HostHub>, seed: BTreeMap<String, String>, tx: mpsc::Unbo
         let now = now_secs();
         let mut found = watch.scan_snapshot(&snap, now);
         if now.saturating_sub(last_auth) >= 5 {
-            found.extend(watch.scan_auth(now));
+            let (hits, lines) = watch.scan_auth_lines(now);
+            found.extend(hits);
+            if !lines.is_empty() && tx.send(Msg::AuthLines(lines)).is_err() {
+                return;
+            }
             last_auth = now;
         }
         if now.saturating_sub(last_integrity) >= 30 {

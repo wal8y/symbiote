@@ -1,6 +1,6 @@
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
-use axum::middleware::{self, Next};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 use symbiote_ai::list_providers;
 use symbiote_core::{inspect, valid_service_name, valid_upstream, InspectInput, RateDecision};
 use symbiote_mcp::{
-    apply_proposal, attach_service, create_admin, grant_capability, list_alerts, list_findings,
-    list_services, reject_proposal, set_ai, setup_status, start_investigation, start_scan,
+    apply_proposal, attach_service, create_admin, grant_capability, list_findings,
+    list_services, reject_proposal, set_ai, setup_status, start_scan,
     ActionError,
 };
 use symbiote_mcp as dbx;
@@ -20,25 +20,24 @@ use symbiote_store::{
 
 use crate::state::AppState;
 
-const INDEX: &str = include_str!("../console/index.html");
-const CSS: &str = include_str!("../console/styles.css");
-const JS: &str = include_str!("../console/app.js");
-const ICONS: &str = include_str!("../../../public/icons.js");
-const FAVICON: &[u8] = include_bytes!("../../../public/assets/favicon.png");
-const LOGO_LIGHT: &[u8] = include_bytes!("../../../public/assets/logo-light.png");
-const LOGO_DARK: &[u8] = include_bytes!("../../../public/assets/logo-dark.png");
-
 pub fn console_router(state: AppState) -> Router {
     let limit = state.config.body_limit_bytes;
+    let native: Router = api_router().layer(DefaultBodyLimit::max(limit)).with_state(state.clone());
     Router::new()
-        .route("/", get(index))
-        .route("/styles.css", get(css))
-        .route("/app.js", get(js))
-        .route("/icons.js", get(icons))
-        .route("/assets/favicon.png", get(favicon))
-        .route("/assets/logo-light.png", get(logo_light))
-        .route("/assets/logo-dark.png", get(logo_dark))
-        .route("/api/health", get(health))
+        .merge(api_router())
+        .merge(crate::core_alias::routes(native))
+        .merge(crate::web::routes())
+        .fallback(crate::web::fallback)
+        .layer(middleware::from_fn_with_state(state.clone(), crate::auth::csrf_guard))
+        .layer(middleware::from_fn_with_state(state.clone(), crate::guard::api_rate_limit))
+        .layer(DefaultBodyLimit::max(limit))
+        .layer(middleware::from_fn_with_state(state.clone(), crate::behavior::console_observe))
+        .layer(middleware::from_fn_with_state(state.clone(), crate::web::secure))
+        .with_state(state)
+}
+
+pub(crate) fn api_router() -> Router<AppState> {
+    Router::new()
         .route("/api/setup-status", get(setup_status_route))
         .route("/api/providers", get(providers))
         .route("/api/setup", post(setup))
@@ -74,80 +73,8 @@ pub fn console_router(state: AppState) -> Router {
         .route("/api/requests", get(hunt_requests))
         .route("/api/requests/{id}", get(inspect_request))
         .route("/api/ip-deny", post(ip_deny))
-        .merge(crate::defense::routes())
-        .merge(crate::host::routes())
-        .merge(crate::bridge::routes())
-        .merge(crate::overview::routes())
         .route("/api/v1/events", post(ingest))
-        .fallback(fallback)
-        .layer(DefaultBodyLimit::max(limit))
-        .layer(middleware::from_fn_with_state(state.clone(), secure))
-        .with_state(state)
-}
-
-async fn secure(State(state): State<AppState>, req: axum::extract::Request, next: Next) -> Response {
-    let production = state.config.production;
-    let mut response = next.run(req).await;
-    for (name, value) in symbiote_core::security_headers(production) {
-        if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::from_str(&value)) {
-            response.headers_mut().insert(name, value);
-        }
-    }
-    response
-}
-
-async fn index() -> impl IntoResponse {
-    static_body("text/html; charset=utf-8", INDEX)
-}
-
-async fn css() -> impl IntoResponse {
-    static_body("text/css; charset=utf-8", CSS)
-}
-
-async fn js() -> impl IntoResponse {
-    static_body("text/javascript; charset=utf-8", JS)
-}
-
-async fn icons() -> impl IntoResponse {
-    static_body("text/javascript; charset=utf-8", ICONS)
-}
-
-async fn favicon() -> impl IntoResponse {
-    static_bytes("image/png", FAVICON)
-}
-
-async fn logo_light() -> impl IntoResponse {
-    static_bytes("image/png", LOGO_LIGHT)
-}
-
-async fn logo_dark() -> impl IntoResponse {
-    static_bytes("image/png", LOGO_DARK)
-}
-
-fn static_body(content_type: &'static str, body: &'static str) -> Response {
-    (
-        [
-            (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "no-store"),
-        ],
-        body,
-    )
-        .into_response()
-}
-
-fn static_bytes(content_type: &'static str, body: &'static [u8]) -> Response {
-    (
-        [
-            (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
-        ],
-        body,
-    )
-        .into_response()
-}
-
-async fn health() -> Json<Value> {
-    Json(json!({"status": "ok", "service": "symbiote"}))
+        .merge(crate::features::routes())
 }
 
 async fn setup_status_route(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
@@ -180,6 +107,7 @@ struct SetupBody {
 
 async fn setup(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(body): Json<SetupBody>,
 ) -> Result<Response, AppError> {
     limit(&state.login_limiter, "setup")?;
@@ -227,7 +155,7 @@ async fn setup(
             return Err(AppError::bad("repo path is not a directory"));
         }
     }
-    authed(&state, &created.user.id, json!({"user": created.user}))
+    authed(&state, &headers, &created.user.id, json!({"user": created.user})).await
 }
 
 fn user_from_out(user: &UserOut) -> User {
@@ -246,22 +174,22 @@ struct LoginBody {
     password: String,
 }
 
-async fn login(State(state): State<AppState>, Json(body): Json<LoginBody>) -> Result<Response, AppError> {
+async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body): Json<LoginBody>) -> Result<Response, AppError> {
     limit(&state.login_limiter, &format!("login:{}", body.email.trim().to_lowercase()))?;
     let user = state
         .store
         .verify_login(&body.email, &body.password)
         .await
         .map_err(AppError::Store)?;
-    authed(&state, &user.id, json!({"user": UserOut::from(&user)}))
+    authed(&state, &headers, &user.id, json!({"user": UserOut::from(&user)})).await
 }
 
-async fn logout(State(state): State<AppState>) -> Response {
+async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if let Some(token) = crate::auth::read_cookie(&headers, crate::auth::SESSION_COOKIE) {
+        let _ = state.store.revoke_session(token).await;
+    }
     let mut response = Json(json!({"ok": true})).into_response();
-    response.headers_mut().insert(
-        header::SET_COOKIE,
-        cookie_value("", state.config.production, true),
-    );
+    crate::auth::clear_session_cookies(&state, &headers, &mut response);
     response
 }
 
@@ -326,9 +254,8 @@ async fn auto_apply(
     })))
 }
 
-async fn alerts(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Value>, AppError> {
-    let user = caller(&state, &headers).await?;
-    Ok(Json(serde_json::to_value(list_alerts(&state.store, &user).await?).unwrap_or(json!([]))))
+async fn alerts(State(state): State<AppState>, headers: HeaderMap, Query(query): Query<crate::soc::AlertListQuery>) -> Response {
+    crate::soc::alerts_entry(state, headers, query).await
 }
 
 #[derive(Deserialize)]
@@ -413,9 +340,9 @@ async fn investigate(
     State(state): State<AppState>,
     headers: HeaderMap,
     Json(body): Json<InvestigateBody>,
-) -> Result<Json<Value>, AppError> {
+) -> Result<Json<Value>, crate::api::ApiError> {
     let user = caller(&state, &headers).await?;
-    let row = start_investigation(&state.store, &state.http, &user, &body.event_id).await?;
+    let row = crate::ai_engine::investigate(&state, &user, &body.event_id).await?;
     Ok(Json(serde_json::to_value(row).unwrap_or(json!({}))))
 }
 
@@ -443,7 +370,7 @@ async fn create_user(
     let user = caller(&state, &headers).await?;
     require(&user, Capability::ManageUsers)?;
     let caps = preset(if body.preset.is_empty() { "viewer" } else { &body.preset })
-        .ok_or_else(|| AppError::bad("preset must be admin, operator, or viewer"))?;
+        .ok_or_else(|| AppError::bad("preset must be admin, analyst, operator, or viewer"))?;
     let created = state
         .store
         .create_user(&body.email, &body.name, &body.password, &caps)
@@ -526,90 +453,63 @@ async fn update_ai(
     Ok(Json(saved))
 }
 
-#[derive(Deserialize)]
-struct IngestBody {
-    service: String,
-    #[serde(default = "default_method")]
-    method: String,
-    path: String,
-    status: Option<i64>,
-    #[serde(rename = "srcIp")]
-    src_ip: Option<String>,
-    #[serde(rename = "userAgent")]
-    user_agent: Option<String>,
-    #[serde(rename = "bodyHash")]
-    body_hash: Option<String>,
-    #[serde(rename = "occurredAt")]
-    occurred_at: Option<String>,
-}
-
-fn default_method() -> String {
-    "GET".into()
-}
-
 async fn ingest(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(body): Json<IngestBody>,
+    Json(body): Json<Value>,
 ) -> Result<Json<Value>, AppError> {
     if !ingest_allowed(&state, &headers) {
         return Err(AppError::Action(ActionError::Unauthorized));
     }
-    if !body.path.starts_with('/') {
-        return Err(AppError::bad("path must start with /"));
-    }
-    let (path, query) = body
-        .path
-        .split_once('?')
-        .map(|(path, query)| (path.to_string(), query.to_string()))
-        .unwrap_or_else(|| (body.path.clone(), String::new()));
-    let user_agent = body.user_agent.unwrap_or_default();
+    let fallback = state.store.proxied_service().await.ok().flatten().map(|s| s.name).unwrap_or_else(|| "default".into());
+    let ev = symbiote_behavior::event::normalize(&body, &fallback).map_err(AppError::bad)?;
     let outcome = inspect(&InspectInput {
-        path: &path,
-        query: &query,
+        path: &ev.path,
+        query: &ev.query,
         body: "",
-        user_agent: &user_agent,
+        user_agent: &ev.user_agent,
         ai_prefixes: &state.config.ai_route_prefixes,
         block_threshold: state.config.block_threshold,
     });
-    let failure = body.status.is_some_and(|status| status >= 500);
+    let failure = ev.status.is_some_and(|status| status >= 500);
+    let blocked = outcome.blocked || ev.blocked;
     let event = state
         .store
         .record_event(
             NewEvent {
-                service: body.service,
-                method: body.method,
-                path,
-                query: if query.is_empty() { None } else { Some(query) },
-                status: body.status,
-                src_ip: body.src_ip,
-                user_agent: Some(user_agent),
-                body_hash: body.body_hash,
+                service: ev.service.clone(),
+                method: ev.method.clone(),
+                path: ev.path.clone(),
+                query: if ev.query.is_empty() { None } else { Some(ev.query.clone()) },
+                status: ev.status,
+                src_ip: if ev.src_ip.is_empty() { None } else { Some(ev.src_ip.clone()) },
+                user_agent: Some(ev.user_agent.clone()),
+                body_hash: ev.body_hash.clone(),
                 rule: outcome.rule,
                 risk_score: outcome.analysis.risk_score as i64,
-                blocked: outcome.blocked,
+                blocked,
                 failure,
-                mark: if outcome.blocked {
+                mark: if blocked {
                     "block".into()
                 } else if failure {
                     "failure".into()
                 } else {
                     "ok".into()
                 },
-                occurred_at: body.occurred_at,
+                occurred_at: ev.occurred_at.clone(),
             },
             state.config.alert_threshold as i64,
         )
         .await?;
-    Ok(Json(json!({"id": event.id, "mark": event.mark})))
-}
-
-async fn fallback(uri: axum::http::Uri) -> Response {
-    if uri.path().starts_with("/api") {
-        (StatusCode::NOT_FOUND, Json(json!({"error": "not found"}))).into_response()
-    } else {
-        (StatusCode::NOT_FOUND, "not found").into_response()
-    }
+    let worker = state.clone();
+    tokio::spawn(async move { crate::behavior::observe_ingest(&worker, &ev).await });
+    let flagged = outcome.analysis.flagged;
+    Ok(Json(json!({
+        "success": true,
+        "id": event.id,
+        "mark": event.mark,
+        "data": {"id": event.id, "service": event.service, "flagged": flagged, "mark": event.mark},
+    })))
 }
 
 async fn intel_status(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Value>, AppError> {
@@ -636,7 +536,9 @@ async fn intel_lookup(
     let user = caller(&state, &headers).await?;
     require(&user, Capability::ReadMonitor)?;
     let info = state.intel.lookup_str(&ip).ok_or_else(|| AppError::bad("not an IP address"))?;
-    Ok(Json(json!(info)))
+    let mut out = json!(info);
+    out["iocs"] = json!(crate::detections::ioc_matches_ip(&state, &ip));
+    Ok(Json(out))
 }
 
 #[derive(Deserialize)]
@@ -825,17 +727,11 @@ async fn ip_deny(State(state): State<AppState>, headers: HeaderMap, Json(body): 
 }
 
 pub(crate) async fn caller(state: &AppState, headers: &HeaderMap) -> Result<User, AppError> {
-    let token = read_cookie(headers, "auth_token")
-        .or_else(|| bearer(headers))
-        .ok_or(ActionError::Unauthorized)?;
-    let user = match state.subject(token) {
-        Some(id) => state.store.get_user(&id).await?,
-        None => state.store.user_for_token(token).await.map_err(|_| ActionError::Unauthorized)?,
-    };
-    if !user.active {
-        return Err(AppError::Action(ActionError::Forbidden));
+    match crate::auth::resolve(state, headers, None).await {
+        Ok(Some(current)) => Ok(current.user),
+        Ok(None) => Err(AppError::Action(ActionError::Unauthorized)),
+        Err(_) => Err(AppError::Action(ActionError::Unauthorized)),
     }
-    Ok(user)
 }
 
 fn ingest_allowed(state: &AppState, headers: &HeaderMap) -> bool {
@@ -844,21 +740,10 @@ fn ingest_allowed(state: &AppState, headers: &HeaderMap) -> bool {
         .or_else(|| headers.get("x-venom-key"))
         .and_then(|value| value.to_str().ok());
     match (state.config.ingest_key.as_deref(), presented) {
-        (Some(expected), Some(got)) => constant_eq(expected.as_bytes(), got.as_bytes()),
+        (Some(expected), Some(got)) => crate::auth::constant_eq(expected.as_bytes(), got.as_bytes()),
         (None, _) if !state.config.production => true,
         _ => false,
     }
-}
-
-fn constant_eq(left: &[u8], right: &[u8]) -> bool {
-    if left.len() != right.len() {
-        return false;
-    }
-    let mut diff = 0u8;
-    for (a, b) in left.iter().zip(right.iter()) {
-        diff |= a ^ b;
-    }
-    diff == 0
 }
 
 fn limit(limiter: &symbiote_core::RateLimiter, key: &str) -> Result<(), AppError> {
@@ -868,39 +753,13 @@ fn limit(limiter: &symbiote_core::RateLimiter, key: &str) -> Result<(), AppError
     }
 }
 
-fn authed(state: &AppState, user_id: &str, body: Value) -> Result<Response, AppError> {
-    let token = state.sign(user_id).map_err(|err| AppError::bad(err.to_string()))?;
+async fn authed(state: &AppState, headers: &HeaderMap, user_id: &str, body: Value) -> Result<Response, AppError> {
+    let user = state.store.get_user(user_id).await?;
     let mut response = Json(body).into_response();
-    response.headers_mut().insert(
-        header::SET_COOKIE,
-        cookie_value(&token, state.config.production, false),
-    );
+    crate::auth::start_session(state, headers, &user, None, &mut response)
+        .await
+        .map_err(|err| AppError::bad(err.message))?;
     Ok(response)
-}
-
-fn cookie_value(token: &str, production: bool, clear: bool) -> HeaderValue {
-    let max_age = if clear { 0 } else { 7 * 24 * 60 * 60 };
-    let mut text = format!("auth_token={token}; HttpOnly; Path=/; SameSite=Lax; Max-Age={max_age}");
-    if production {
-        text.push_str("; Secure");
-    }
-    HeaderValue::from_str(&text).unwrap_or_else(|_| HeaderValue::from_static("auth_token=; Max-Age=0; Path=/"))
-}
-
-fn read_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    let value = headers.get(header::COOKIE)?.to_str().ok()?;
-    value.split(';').map(str::trim).find_map(|part| {
-        let (key, val) = part.split_once('=')?;
-        (key == name).then_some(val)
-    })
-}
-
-fn bearer(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get(header::AUTHORIZATION)?
-        .to_str()
-        .ok()?
-        .strip_prefix("Bearer ")
 }
 
 pub(crate) enum AppError {

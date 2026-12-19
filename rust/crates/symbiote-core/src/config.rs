@@ -27,6 +27,8 @@ pub struct Config {
     pub console_port: u16,
     pub proxy_port: u16,
     pub host: String,
+    pub console_host: String,
+    pub proxy_host: String,
     pub data_dir: String,
     pub block_threshold: u32,
     pub alert_threshold: u32,
@@ -49,6 +51,8 @@ impl Default for Config {
             console_port: 3001,
             proxy_port: 8080,
             host: "0.0.0.0".into(),
+            console_host: "127.0.0.1".into(),
+            proxy_host: "0.0.0.0".into(),
             data_dir: "data".into(),
             block_threshold: 40,
             alert_threshold: 40,
@@ -73,6 +77,8 @@ pub struct FileConfig {
     pub console_port: Option<u16>,
     pub proxy_port: Option<u16>,
     pub host: Option<String>,
+    pub console_host: Option<String>,
+    pub proxy_host: Option<String>,
     pub data_dir: Option<String>,
     pub block_threshold: Option<u32>,
     pub alert_threshold: Option<u32>,
@@ -103,6 +109,8 @@ pub struct EnvOverlay {
     pub console_port: Option<u16>,
     pub proxy_port: Option<u16>,
     pub host: Option<String>,
+    pub console_host: Option<String>,
+    pub proxy_host: Option<String>,
     pub data_dir: Option<String>,
     pub block_threshold: Option<u32>,
     pub alert_threshold: Option<u32>,
@@ -119,7 +127,12 @@ pub struct EnvOverlay {
 
 pub fn load_config() -> Result<Config, ConfigError> {
     let file = read_file_config()?;
-    let config = merge(file, overlay_from_env());
+    let env = overlay_from_env();
+    let explicit_data = file.data_dir.is_some() || env.data_dir.is_some();
+    let mut config = merge(file, env);
+    if !explicit_data {
+        config.data_dir = default_data_dir();
+    }
     if config.console_port == config.proxy_port {
         return Err(ConfigError::Message(format!(
             "proxy port {} is the console port. Set PROXY_PORT to a different port.",
@@ -143,7 +156,15 @@ pub fn merge(file: FileConfig, env: EnvOverlay) -> Config {
         config.proxy_port = value;
     }
     if let Some(value) = file.host {
+        config.console_host = value.clone();
+        config.proxy_host = value.clone();
         config.host = value;
+    }
+    if let Some(value) = nonempty(file.console_host) {
+        config.console_host = value;
+    }
+    if let Some(value) = nonempty(file.proxy_host) {
+        config.proxy_host = value;
     }
     if let Some(value) = file.data_dir {
         config.data_dir = value;
@@ -205,7 +226,15 @@ fn apply_env(config: &mut Config, env: EnvOverlay) {
         config.proxy_port = value;
     }
     if let Some(value) = env.host {
+        config.console_host = value.clone();
+        config.proxy_host = value.clone();
         config.host = value;
+    }
+    if let Some(value) = nonempty(env.console_host) {
+        config.console_host = value;
+    }
+    if let Some(value) = nonempty(env.proxy_host) {
+        config.proxy_host = value;
     }
     if let Some(value) = env.data_dir {
         config.data_dir = value;
@@ -254,6 +283,24 @@ fn apply_env(config: &mut Config, env: EnvOverlay) {
     }
 }
 
+pub fn default_data_dir() -> String {
+    if Path::new("data/symbiote.db").is_file() {
+        return "data".into();
+    }
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
+    let base = if cfg!(target_os = "windows") {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or(home)
+    } else if cfg!(target_os = "macos") {
+        home.map(|home| home.join("Library").join("Application Support"))
+    } else {
+        std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|path| path.is_absolute()).or_else(|| home.map(|home| home.join(".local").join("share")))
+    };
+    match base {
+        Some(base) => base.join("symbiote").to_string_lossy().into_owned(),
+        None => "data".into(),
+    }
+}
+
 fn read_file_config() -> Result<FileConfig, ConfigError> {
     let Some(path) = config_path() else {
         return Ok(FileConfig::default());
@@ -271,7 +318,25 @@ fn config_path() -> Option<PathBuf> {
             return Some(candidate.to_path_buf());
         }
     }
-    None
+    user_config_dir().map(|dir| dir.join("symbiote.toml")).filter(|path| path.is_file())
+}
+
+pub fn user_config_dir() -> Option<PathBuf> {
+    if let Some(explicit) = env_nonempty("SYMBIOTE_CONFIG_DIR") {
+        return Some(PathBuf::from(explicit));
+    }
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
+    if cfg!(target_os = "windows") {
+        return std::env::var_os("APPDATA").map(PathBuf::from).or(home).map(|base| base.join("Symbiote"));
+    }
+    if cfg!(target_os = "macos") {
+        return home.map(|home| home.join("Library").join("Application Support").join("symbiote"));
+    }
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| home.map(|home| home.join(".config")))
+        .map(|base| base.join("symbiote"))
 }
 
 pub fn overlay_from_env() -> EnvOverlay {
@@ -279,6 +344,8 @@ pub fn overlay_from_env() -> EnvOverlay {
         console_port: env_u16(&["SYMBIOTE_PORT", "PORT", "GHOST_PORT"]),
         proxy_port: env_u16(&["PROXY_PORT"]),
         host: env_nonempty("HOST"),
+        console_host: env_nonempty("CONSOLE_HOST"),
+        proxy_host: env_nonempty("PROXY_HOST"),
         data_dir: env_nonempty("DATA_DIR").or_else(|| env_nonempty("GHOST_DATA_DIR")),
         block_threshold: env_u32(&["BLOCK_RISK_THRESHOLD", "GHOST_BLOCK_THRESHOLD"]),
         alert_threshold: env_u32(&["SYMBIOTE_ALERT_THRESHOLD"]),

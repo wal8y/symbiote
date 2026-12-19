@@ -1,6 +1,15 @@
 (() => {
 'use strict';
 
+const h = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const get = async (url) => {
+  const res = await fetch(url, { credentials: 'include' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+};
+const active = () => document.getElementById('page-routes')?.classList.contains('active');
+
 window.RouteMonitor = {
   currentPage: 0,
   pageSize: 50,
@@ -8,9 +17,24 @@ window.RouteMonitor = {
   currentTab: 'logs',
 
   async init() {
-    console.log('[RouteMonitor] Initializing...');
-    await this.refresh();
-    setInterval(() => this.refresh(), 10000);
+    const page = document.getElementById('page-routes');
+    page?.addEventListener('click', (event) => {
+      const el = event.target.closest('button');
+      if (!el || !page.contains(el)) return;
+      if (el.dataset.rm === 'refresh') this.refresh();
+      else if (el.dataset.tab) this.switchTab(el.dataset.tab);
+      else if (el.dataset.rmPage !== undefined) this.changePage(Number(el.dataset.rmPage));
+      else if (el.dataset.rmView) this.viewLog(el.dataset.rmView);
+    });
+    let timer = null;
+    const filter = () => { clearTimeout(timer); timer = setTimeout(() => this.applyFilters(), 250); };
+    ['routeFilterPath', 'routeFilterIP'].forEach((id) => document.getElementById(id)?.addEventListener('input', filter));
+    ['routeFilterMethod', 'routeFilterBlocked'].forEach((id) => document.getElementById(id)?.addEventListener('change', filter));
+    if (active()) await this.refresh();
+    setInterval(() => { if (active() && !document.hidden) this.refresh(); }, 10000);
+    if (page) {
+      new MutationObserver(() => { if (active()) this.refresh(); }).observe(page, { attributes: true, attributeFilter: ['class'] });
+    }
   },
 
   async refresh() {
@@ -24,10 +48,7 @@ window.RouteMonitor = {
 
   async loadStats() {
     try {
-      const res = await fetch('/api/routes/stats', {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
-      });
-      const data = await res.json();
+      const data = await get('/api/routes/stats');
       
       if (data.success && data.stats) {
         document.getElementById('routeStatTotal').textContent = data.stats.totalRequests || 0;
@@ -56,10 +77,7 @@ window.RouteMonitor = {
         if (val) params.append(key, val);
       });
 
-      const res = await fetch(`/api/routes/logs?${params}`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
-      });
-      const data = await res.json();
+      const data = await get(`/api/routes/logs?${params}`);
       
       if (data.success) {
         this.allLogs = data.logs || [];
@@ -96,18 +114,18 @@ window.RouteMonitor = {
       const riskClass = this.getRiskClass(log.riskScore);
       const statusDisplay = log.blocked 
         ? '<span class="badge badge-danger">BLOCKED</span>' 
-        : `<span style="color: var(--success)">${log.statusCode || 200}</span>`;
+        : `<span style="color: ${(log.statusCode || 200) >= 400 ? 'var(--danger)' : 'var(--success)'}">${h(log.statusCode || '-')}</span>`;
 
       return `
         <tr>
           <td><small>${date}<br>${time}</small></td>
-          <td><span class="badge ${methodClass}">${log.method}</span></td>
-          <td><code style="font-size: 0.875rem;">${this.truncate(log.fullUrl || log.path, 50)}</code></td>
-          <td><code style="font-size: 0.875rem;">${log.ip}</code></td>
-          <td><span class="badge ${riskClass}">${log.riskScore || 0}</span></td>
+          <td><span class="badge ${methodClass}">${h(log.method)}</span></td>
+          <td><code style="font-size: 0.875rem;" title="${h(log.fullUrl || log.path)}">${h(this.truncate(log.fullUrl || log.path, 50))}</code></td>
+          <td><code style="font-size: 0.875rem;">${h(log.ip)}</code></td>
+          <td><span class="badge ${riskClass}">${h(log.riskScore || 0)}</span></td>
           <td>${statusDisplay}</td>
           <td>
-            <button class="btn-sm" onclick="window.RouteMonitor.viewLog('${log.id}')">
+            <button class="btn-sm" data-rm-view="${h(log.id)}">
               <i class="fas fa-eye"></i>
             </button>
           </td>
@@ -131,13 +149,13 @@ window.RouteMonitor = {
     const buttons = [];
     
     buttons.push(`
-      <button class="btn-sm" onclick="window.RouteMonitor.changePage(0)" ${this.currentPage === 0 ? 'disabled' : ''}>
+      <button class="btn-sm" data-rm-page="0" ${this.currentPage === 0 ? 'disabled' : ''}>
         <i class="fas fa-angles-left"></i>
       </button>
     `);
     
     buttons.push(`
-      <button class="btn-sm" onclick="window.RouteMonitor.changePage(${this.currentPage - 1})" ${this.currentPage === 0 ? 'disabled' : ''}>
+      <button class="btn-sm" data-rm-page="${this.currentPage - 1}" ${this.currentPage === 0 ? 'disabled' : ''}>
         <i class="fas fa-angle-left"></i>
       </button>
     `);
@@ -145,13 +163,13 @@ window.RouteMonitor = {
     buttons.push(`<span class="badge" style="padding: 0.5rem 1rem;">Page ${this.currentPage + 1} / ${totalPages}</span>`);
     
     buttons.push(`
-      <button class="btn-sm" onclick="window.RouteMonitor.changePage(${this.currentPage + 1})" ${this.currentPage >= totalPages - 1 ? 'disabled' : ''}>
+      <button class="btn-sm" data-rm-page="${this.currentPage + 1}" ${this.currentPage >= totalPages - 1 ? 'disabled' : ''}>
         <i class="fas fa-angle-right"></i>
       </button>
     `);
     
     buttons.push(`
-      <button class="btn-sm" onclick="window.RouteMonitor.changePage(${totalPages - 1})" ${this.currentPage >= totalPages - 1 ? 'disabled' : ''}>
+      <button class="btn-sm" data-rm-page="${totalPages - 1}" ${this.currentPage >= totalPages - 1 ? 'disabled' : ''}>
         <i class="fas fa-angles-right"></i>
       </button>
     `);
@@ -167,10 +185,7 @@ window.RouteMonitor = {
 
   async loadRoutes() {
     try {
-      const res = await fetch('/api/routes/routes', {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
-      });
-      const data = await res.json();
+      const data = await get('/api/routes/routes');
       
       const tbody = document.getElementById('routeRoutesBody');
       if (!tbody) return;
@@ -183,8 +198,8 @@ window.RouteMonitor = {
           
           return `
             <tr>
-              <td><span class="badge ${methodClass}">${route.method}</span></td>
-              <td><code>${route.path}</code></td>
+              <td><span class="badge ${methodClass}">${h(route.method)}</span></td>
+              <td><code>${h(route.path)}</code></td>
               <td><small>${registered}</small></td>
               <td><span class="badge">${route.requestCount || 0}</span></td>
               <td><small>${lastReq}</small></td>
@@ -192,7 +207,7 @@ window.RouteMonitor = {
           `;
         }).join('');
       } else {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-secondary);">No routes registered yet. Point Symbiote at an upstream, or call venom.secure() in an Express app.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-secondary);">No routes seen yet. Send traffic through the Symbiote proxy and the routes it serves appear here.</td></tr>';
       }
     } catch (error) {
       console.error('[RouteMonitor] Failed to load routes:', error);
@@ -206,7 +221,7 @@ window.RouteMonitor = {
   switchTab(tab) {
     this.currentTab = tab;
     
-    document.querySelectorAll('.tab-btn').forEach(btn => {
+    document.querySelectorAll('#page-routes .tab-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === tab);
     });
     
@@ -227,10 +242,7 @@ window.RouteMonitor = {
 
   async viewLog(id) {
     try {
-      const res = await fetch(`/api/routes/logs/${id}`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
-      });
-      const data = await res.json();
+      const data = await get(`/api/routes/logs/${encodeURIComponent(id)}`);
       
       if (data.success && data.log) {
         const log = data.log;
@@ -250,11 +262,9 @@ Blocked: ${log.blocked ? 'YES' : 'NO'}
 Status Code: ${log.statusCode}
 
 Query Params: ${JSON.stringify(log.query, null, 2)}
-Route Params: ${JSON.stringify(log.params, null, 2)}
-Body: ${JSON.stringify(log.body, null, 2)}
 
-Anomalies: ${log.anomalies?.length || 0}
-DNA: ${log.clientDNA}
+Service: ${log.service || '-'}
+Rules: ${(log.anomalies || []).join(', ') || 'none'}
         `.trim();
         
         alert(details);
@@ -291,11 +301,9 @@ DNA: ${log.clientDNA}
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
-    console.log('[RouteMonitor] DOM ready, initializing...');
     window.RouteMonitor.init();
   });
 } else {
-  console.log('[RouteMonitor] DOM already ready, initializing...');
   window.RouteMonitor.init();
 }
 

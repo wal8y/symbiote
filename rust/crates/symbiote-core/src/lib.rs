@@ -9,7 +9,7 @@ mod inspect;
 mod ratelimit;
 
 pub use config::{
-    load_config, merge, valid_service_name, valid_upstream, Config, ConfigError, EnvOverlay,
+    default_data_dir, load_config, merge, user_config_dir, valid_service_name, valid_upstream, Config, ConfigError, EnvOverlay,
     FileConfig, ServiceConfig,
 };
 pub use crs::{CrsInput, CrsMatch, CrsReport, CrsRuleset, Var as CrsVar};

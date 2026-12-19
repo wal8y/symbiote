@@ -351,6 +351,7 @@ window.loadPolicies = async function loadPoliciesBackend() {
 };
 
 async function loadIntegrations() {
+  if (window.NotifyHub) return window.NotifyHub.load();
   const box = document.getElementById('integrationCatalog');
   if (!box) return;
   try {
@@ -396,12 +397,19 @@ function integrationRow(item, saved) {
     </label>
     <button type="button" class="btn-sm" data-act="lookup" data-kind="${esc(item.kind)}">Check</button>
     <p class="int-result" data-result="${esc(item.kind)}"></p>` : `
-    <button type="button" class="btn-sm btn-primary" data-act="save" data-kind="${esc(item.kind)}">Save</button>`;
+    <label>Minimum severity
+      <select data-config="minSeverity"><option value="">Any</option><option value="medium">Medium+</option><option value="high">High+</option><option value="critical">Critical</option></select>
+    </label>
+    <label class="check"><input data-flag="allowPrivate" type="checkbox"> Allow private network</label>
+    <button type="button" class="btn-sm btn-primary" data-act="save" data-kind="${esc(item.kind)}">Save</button>
+    <p class="int-result" data-result="${esc(item.kind)}"></p>`;
   const existing = saved.map((hook) => `
     <div class="int-saved">
       <span class="mono">${esc(hook.url || item.name)}</span>
-      <span>${hook.hasSecret ? 'key stored' : 'no key'}</span>
+      <span>${hook.hasSecret ? 'key stored' : 'no key'}${hook.allowPrivate ? ' · private ok' : ''}${hook.lastStatus ? ` · last ${esc(hook.lastStatus)}` : ''}</span>
+      ${hook.lastError ? `<span class="int-error" title="${esc(hook.lastError)}">${esc(hook.lastError.slice(0, 80))}</span>` : ''}
       ${item.enrich ? '' : `<button type="button" class="btn-xs" data-act="test" data-id="${esc(hook.id)}">Test</button>`}
+      ${hook.signed ? `<button type="button" class="btn-xs" data-act="secret" data-id="${esc(hook.id)}">Signing secret</button>` : ''}
       <button type="button" class="btn-xs" data-act="remove" data-id="${esc(hook.id)}">Remove</button>
     </div>
   `).join('');
@@ -434,9 +442,18 @@ document.getElementById('integrationCatalog')?.addEventListener('click', async (
       const body = { kind: button.dataset.kind, config: {} };
       row.querySelectorAll('[data-field]').forEach((input) => { body[input.dataset.field] = input.value.trim(); });
       row.querySelectorAll('[data-config]').forEach((input) => { body.config[input.dataset.config] = input.value.trim(); });
-      await api('/integrations/webhooks', { method: 'POST', body: JSON.stringify(body) });
+      row.querySelectorAll('[data-flag]').forEach((input) => { body[input.dataset.flag] = input.checked; });
+      const { data } = await api('/integrations/webhooks', { method: 'POST', body: JSON.stringify(body) });
       if (window.GT) window.GT.toast('Saved', 'success');
-      loadIntegrations();
+      await loadIntegrations();
+      if (data?.signingSecret) {
+        const out = document.querySelector(`#integrationCatalog [data-result="${CSS.escape(button.dataset.kind)}"]`);
+        if (out) out.textContent = `Signing secret (verify X-Symbiote-Signature): ${data.signingSecret}`;
+      }
+    } else if (act === 'secret') {
+      const { data } = await api(`/integrations/webhooks/${button.dataset.id}/signing-secret`);
+      const out = row.querySelector('[data-result]');
+      if (out) out.textContent = `Signing secret: ${data.signingSecret} · header X-Symbiote-Signature = sha256=HMAC(secret, timestamp + "." + body)`;
     } else if (act === 'test') {
       await api(`/integrations/webhooks/${button.dataset.id}/test`, { method: 'POST', body: '{}' });
       if (window.GT) window.GT.toast('Test sent', 'success');
@@ -557,8 +574,8 @@ document.getElementById('incidentStatusFilter')?.addEventListener('change', load
 const titles = {
   dashboard: 'Overview', threats: 'Live Telemetry', profiles: 'Behavioral Profiles',
   analyze: 'AI Triage', logs: 'Request Logs', sources: 'Data Sources', policies: 'Policies',
-  alerts: 'Alert Queue', incidents: 'Incidents', hunt: 'Threat Hunt', mitre: 'MITRE ATT&CK',
-  integrations: 'Integrations', audit: 'Audit Trail', settings: 'Settings', chat: 'Symbiote AI', globe: 'Global Traffic', databases: 'Database Security', 'ai-settings': 'AI Engine', requests: 'Request Inspector', defense: 'Active Defense', infra: 'Infrastructure',
+  alerts: 'Alert Queue', incidents: 'Incidents', playbooks: 'Playbooks', hunt: 'Threat Hunt', mitre: 'MITRE ATT&CK', detections: 'Detections',
+  integrations: 'Integrations', audit: 'Audit Trail', reports: 'Reports', users: 'Team', settings: 'Settings', chat: 'Symbiote AI', globe: 'Global Traffic', databases: 'Database Security', 'ai-settings': 'AI Engine', requests: 'Request Inspector', defense: 'Active Defense', infra: 'Infrastructure',
 };
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -567,5 +584,5 @@ document.addEventListener('DOMContentLoaded', () => {
   startSocSSE();
 });
 
-window.SOC = { loadAlerts, loadIncidents, loadCommandCenter, loadMitre, loadIntegrations, titles };
+window.SOC = { loadAlerts, loadIncidents, loadCommandCenter, loadMitre, loadIntegrations, loadAudit, loadHuntIocs, titles };
 })();

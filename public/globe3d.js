@@ -308,11 +308,9 @@ function banner(state) {
   if (state?.reachable && state?.authorized) { el.hidden = true; return; }
   el.hidden = false;
   const step = !state?.reachable
-    ? `Start the core: <code>DATA_DIR=rust/data SYMBIOTE_PORT=7701 PROXY_PORT=8081 rust/target/debug/symbiote run</code>`
-    : !state?.configured
-      ? 'Mint a token in the core console (MCP token for a user with <code>read_monitor</code>), then set <code>SYMBIOTE_CORE_TOKEN</code> for this console and restart it.'
-      : `The core rejected the token: ${esc(state.error || 'unauthorized')}.`;
-  el.innerHTML = `<b>Symbiote core not connected</b><span>${esc(state?.url || '')}</span><p>${step}</p>`;
+    ? 'Symbiote is not responding. Check that <code>symbiote run</code> is running, then reload.'
+    : `Access to traffic data was refused: ${esc(state.error || 'unauthorized')}.`;
+  el.innerHTML = `<b>Traffic data unavailable</b><p>${step}</p>`;
 }
 
 async function poll() {
@@ -386,6 +384,7 @@ function ipCard(ip, rec, compact) {
     ${g.datacenter ? `<div>hosting: <b>${esc(g.datacenter)}</b></div>` : ''}
     ${g.tor ? '<div class="g-block">Tor exit node</div>' : ''}
     ${g.listed ? '<div class="g-block">Spamhaus DROP listed</div>' : ''}
+    ${Array.isArray(g.iocs) && g.iocs.length ? `<div class="ioc-hits">${g.iocs.map((m) => `<div class="ioc-hit">${esc(m.kind)} ${esc(m.value)} · ${esc(m.source)} · confidence ${Number(m.confidence) || 0}${m.block ? ' · blocks' : ''}</div>`).join('')}</div>` : ''}
     ${rec ? `<div class="g-dim">${rec.count} request${rec.count === 1 ? '' : 's'}${rec.blocked ? `, ${rec.blocked} blocked` : ''}${!compact && rec.last ? ` · last ${esc(rec.last.method)} ${esc(rec.last.path)}` : ''}</div>` : ''}
   </div>`;
 }
